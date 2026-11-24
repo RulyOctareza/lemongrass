@@ -9,11 +9,11 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
-  rmSync,
   writeFileSync
 } from 'fs'
 import { dirname, join } from 'path'
 import { dmgAssetName } from './updateVersion'
+import { removeUpdateDir } from './updateRemove'
 import { run } from './updateRun'
 import {
   bundleFromExe,
@@ -65,7 +65,7 @@ async function install(
   const mount = join(dir, 'mnt')
   const stageDir = join(dir, 'app')
   if (existsSync(mount)) await detach(mount)
-  rmSync(stageDir, { recursive: true, force: true })
+  removeUpdateDir(stageDir)
   mkdirSync(mount, { recursive: true })
   mkdirSync(stageDir, { recursive: true })
 
