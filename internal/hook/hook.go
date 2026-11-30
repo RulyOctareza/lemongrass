@@ -126,6 +126,7 @@ func Run(args []string, tabID string) {
 		result = hookUserPromptSubmit(store, payload)
 	}
 	recordCodexContext(store, event, payload)
+	recordTurns(store, event, payload)
 	adapter.emit(result)
 }
 

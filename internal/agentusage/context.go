@@ -48,6 +48,16 @@ func contextPath(home, tabID string) string {
 // which Claude Code sends before the first response, records nothing, and an unchanged figure is not rewritten,
 // because the statusline runs on every update while Claude streams and the app watches these files.
 func RecordContext(home, tabID string, payload []byte, now time.Time) error {
+	return recordContext(home, tabID, "", payload, now)
+}
+
+// RecordAgyContext records an Antigravity statusline payload, marked with its vendor so the app can tell an
+// Antigravity tab, whose cache has no lifetime, from a Claude one.
+func RecordAgyContext(home, tabID string, payload []byte, now time.Time) error {
+	return recordContext(home, tabID, agyVendor, payload, now)
+}
+
+func recordContext(home, tabID, vendor string, payload []byte, now time.Time) error {
 	if !tabIDPattern.MatchString(tabID) {
 		return nil
 	}
@@ -70,10 +80,10 @@ func RecordContext(home, tabID string, payload []byte, now time.Time) error {
 		return nil
 	}
 	u := cw.CurrentUsage
-	rec := Context{UsedTokens: u.Input + u.CacheCreation + u.CacheRead, WindowTokens: cw.Size, SeenAt: now.Unix()}
+	rec := Context{UsedTokens: u.Input + u.CacheCreation + u.CacheRead, WindowTokens: cw.Size, SeenAt: now.Unix(), Vendor: vendor}
 	path := contextPath(home, tabID)
 	old, oldErr := readContext(path)
-	if oldErr == nil && old.UsedTokens == rec.UsedTokens && old.WindowTokens == rec.WindowTokens {
+	if oldErr == nil && old.UsedTokens == rec.UsedTokens && old.WindowTokens == rec.WindowTokens && old.Vendor == rec.Vendor {
 		return nil
 	}
 	// A turn served wholly from cache writes nothing, so it keeps the lifetime an earlier write asked for.

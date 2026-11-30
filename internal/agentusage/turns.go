@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (C) 2026 The Lemongrass Authors
+
+package agentusage
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/faizalv/lemongrass/internal/agentconf"
+)
+
+// Turn is one exchange from a human prompt to the agent's stop: the input all its model requests sent, and how much
+// of that input the vendor served from its prompt cache.
+type Turn struct {
+	EndedAt   int64 `json:"ended_at"`
+	Input     int64 `json:"input_tokens"`
+	CacheRead int64 `json:"cache_read_tokens"`
+}
+
+const turnsKept = 10
+
+// turnLog is a tab's scan of its current session log. A long Claude session's last ten turns can span tens of MB,
+// so each Stop reads only the bytes added since the previous one, and the hashes around the offset catch a log that
+// was replaced or truncated underneath it.
+type turnLog struct {
+	Session      string `json:"session"`
+	Vendor       string `json:"vendor"`
+	Path         string `json:"path"`
+	Offset       int64  `json:"offset"`
+	HeadHash     string `json:"head_hash"`
+	BoundaryHash string `json:"boundary_hash"`
+	// LastMessage is the id of the latest Claude message counted, since Claude writes one message over several lines
+	// that repeat the same usage.
+	LastMessage string `json:"last_message,omitempty"`
+	// Turns ends with the current turn, which may still be empty or growing.
+	Turns []Turn `json:"turns"`
+}
+
+// The name carries a dot, so ReadContexts never takes it for a tab's context record.
+func turnsPath(home, tabID string) string {
+	return filepath.Join(ContextDir(home), tabID+".turns.json")
+}
+
+// RecordTurns brings the tab's turn log up to date with its session log. Only Claude and Antigravity logs are read.
+func RecordTurns(home, tabID, sessionID, vendor, logPath string) error {
+	if !tabIDPattern.MatchString(tabID) || !sessionIDPattern.MatchString(sessionID) || logPath == "" {
+		return nil
+	}
+	var parse func(*turnLog, []byte)
+	switch vendor {
+	case "claude":
+		parse = claudeTurnLine
+	case "agy":
+		parse = agyTurnLine
+	default:
+		return nil
+	}
+	f, err := os.Open(logPath)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	path := turnsPath(home, tabID)
+	old, _ := readTurnLog(path)
+	log := old
+	log.Turns = append([]Turn(nil), old.Turns...)
+	if log.Session != sessionID || log.Vendor != vendor || log.Path != logPath || log.Offset > info.Size() ||
+		log.HeadHash != rangeHash(f, 0, min(log.Offset, 256)) ||
+		log.BoundaryHash != rangeHash(f, max(log.Offset-256, 0), log.Offset) {
+		log = turnLog{Session: sessionID, Vendor: vendor, Path: logPath}
+	}
+	if _, err := f.Seek(log.Offset, io.SeekStart); err != nil {
+		return nil
+	}
+	reader := bufio.NewReaderSize(io.LimitReader(f, info.Size()-log.Offset), 1<<20)
+	for {
+		line, err := reader.ReadBytes('\n')
+		if err != nil {
+			// A partial last line is read again on the next Stop, once the agent has finished writing it.
+			break
+		}
+		log.Offset += int64(len(line))
+		parse(&log, line)
+	}
+	if n := len(log.Turns); n > turnsKept+1 {
+		log.Turns = log.Turns[n-turnsKept-1:]
+	}
+	log.HeadHash = rangeHash(f, 0, min(log.Offset, 256))
+	log.BoundaryHash = rangeHash(f, max(log.Offset-256, 0), log.Offset)
+	data, err := json.Marshal(log)
+	if err != nil {
+		return err
+	}
+	if prev, err := os.ReadFile(path); err == nil && bytes.Equal(prev, append(data, '\n')) {
+		return nil
+	}
+	return agentconf.WriteAtomic(path, append(data, '\n'), 0o600)
+}
+
+// MergeTurns returns the latest completed turns, oldest first, of each tab whose log belongs to the session the tab
+// is registered with now, so a switched conversation never shows turns from the one before.
+func MergeTurns(home string, sessions map[string]string) map[string][]Turn {
+	out := map[string][]Turn{}
+	for tabID, sessionID := range sessions {
+		if !tabIDPattern.MatchString(tabID) {
+			continue
+		}
+		log, err := readTurnLog(turnsPath(home, tabID))
+		if err != nil || log.Session != sessionID {
+			continue
+		}
+		var turns []Turn
+		for _, t := range log.Turns {
+			if t.Input > 0 {
+				turns = append(turns, t)
+			}
+		}
+		if n := len(turns); n > turnsKept {
+			turns = turns[n-turnsKept:]
+		}
+		if len(turns) > 0 {
+			out[tabID] = turns
+		}
+	}
+	return out
+}
+
+func readTurnLog(path string) (turnLog, error) {
+	var log turnLog
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return log, err
+	}
+	err = json.Unmarshal(data, &log)
+	return log, err
+}
+
+func rangeHash(f *os.File, start, end int64) string {
+	data := make([]byte, max(end-start, 0))
+	if _, err := f.ReadAt(data, start); err != nil && len(data) > 0 {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// startTurn opens a new turn, reusing the current one when no request was made in it, such as after a slash command
+// or an interruption.
+func (l *turnLog) startTurn() {
+	if n := len(l.Turns); n > 0 && l.Turns[n-1].Input == 0 {
+		return
+	}
+	l.Turns = append(l.Turns, Turn{})
+}
+
+// addRequest counts one model request in the current turn. Requests before the first prompt in the log, such as
+// those of a resumed session's earlier part, belong to no turn.
+func (l *turnLog) addRequest(input, cacheRead int64, at string) {
+	n := len(l.Turns)
+	if n == 0 || input <= 0 {
+		return
+	}
+	t := &l.Turns[n-1]
+	t.Input += input
+	t.CacheRead += cacheRead
+	if ts, err := time.Parse(time.RFC3339Nano, at); err == nil {
+		t.EndedAt = ts.Unix()
+	}
+}
+
+type claudeLogLine struct {
+	Type             string `json:"type"`
+	Timestamp        string `json:"timestamp"`
+	IsMeta           bool   `json:"isMeta"`
+	IsSidechain      bool   `json:"isSidechain"`
+	IsCompactSummary bool   `json:"isCompactSummary"`
+	Message          *struct {
+		ID      string          `json:"id"`
+		Content json.RawMessage `json:"content"`
+		Usage   *struct {
+			Input         int64 `json:"input_tokens"`
+			CacheCreation int64 `json:"cache_creation_input_tokens"`
+			CacheRead     int64 `json:"cache_read_input_tokens"`
+		} `json:"usage"`
+	} `json:"message"`
+}
+
+// claudeTurnLine reads one Claude Code transcript line. A turn starts at a prompt line, a user line that is not only
+// tool results; input is every request's uncached input, cache writes and cache reads.
+func claudeTurnLine(l *turnLog, raw []byte) {
+	if !bytes.Contains(raw, []byte(`"user"`)) && !bytes.Contains(raw, []byte(`"assistant"`)) {
+		return
+	}
+	var line claudeLogLine
+	if json.Unmarshal(raw, &line) != nil || line.Message == nil || line.IsSidechain {
+		return
+	}
+	switch line.Type {
+	case "user":
+		if !line.IsMeta && !line.IsCompactSummary && claudePrompt(line.Message.Content) {
+			l.startTurn()
+		}
+	case "assistant":
+		u := line.Message.Usage
+		if u == nil || line.Message.ID == "" || line.Message.ID == l.LastMessage {
+			return
+		}
+		l.LastMessage = line.Message.ID
+		l.addRequest(u.Input+u.CacheCreation+u.CacheRead, u.CacheRead, line.Timestamp)
+	}
+}
+
+func claudePrompt(content json.RawMessage) bool {
+	content = bytes.TrimSpace(content)
+	if len(content) > 0 && content[0] == '"' {
+		return true
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(content, &blocks) != nil {
+		return false
+	}
+	for _, b := range blocks {
+		if b.Type != "tool_result" {
+			return true
+		}
+	}
+	return false
+}
+
+type agyLogStep struct {
+	Source    string `json:"source"`
+	Type      string `json:"type"`
+	CreatedAt string `json:"created_at"`
+	Input     int64  `json:"input_tokens"`
+	CacheRead int64  `json:"cache_read_tokens"`
+}
+
+// agyTurnLine reads one Antigravity transcript step. Its input_tokens counts only the uncached part, so a request's
+// input is input_tokens plus cache_read_tokens.
+func agyTurnLine(l *turnLog, raw []byte) {
+	if !bytes.Contains(raw, []byte(`"USER_INPUT"`)) && !bytes.Contains(raw, []byte(`"PLANNER_RESPONSE"`)) {
+		return
+	}
+	var step agyLogStep
+	if json.Unmarshal(raw, &step) != nil {
+		return
+	}
+	switch {
+	case step.Source == "USER_EXPLICIT" && step.Type == "USER_INPUT":
+		l.startTurn()
+	case step.Source == "MODEL" && step.Type == "PLANNER_RESPONSE":
+		l.addRequest(step.Input+step.CacheRead, step.CacheRead, step.CreatedAt)
+	}
+}

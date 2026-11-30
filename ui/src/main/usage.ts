@@ -4,7 +4,7 @@
 import { ipcMain, type WebContents } from 'electron'
 import { execFile } from 'child_process'
 import { watch, type FSWatcher } from 'fs'
-import type { ContextUsage, StatusLineChainState, UsageReport } from '../preload/types'
+import type { ContextFeed, ContextUsage, StatusLineChainState, UsageReport } from '../preload/types'
 
 const LGRASSD_TIMEOUT_MS = 10_000
 
@@ -35,9 +35,8 @@ export function contextOfTab(tabId: string): ContextUsage | undefined {
   return latestContexts[tabId]
 }
 
-interface ContextReport {
+interface ContextReport extends ContextFeed {
   dir: string
-  tabs: Record<string, ContextUsage>
 }
 
 // Tab context figures change on every Claude response, too often for the usage poll, so the directory lgrassd keeps
@@ -46,7 +45,7 @@ interface ContextReport {
 function contextFeed(
   lgrassdPath: string | null,
   getSender: () => WebContents | undefined
-): () => Promise<Record<string, ContextUsage> | null> {
+): () => Promise<ContextFeed | null> {
   let watcher: FSWatcher | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -56,14 +55,16 @@ function contextFeed(
   let request = 0
   let applied = 0
 
-  const read = async (): Promise<Record<string, ContextUsage> | null> => {
+  let latestTurns: ContextFeed['turns'] = {}
+
+  const read = async (): Promise<ContextFeed | null> => {
     if (!lgrassdPath) return null
     const sequence = ++request
     const args = backfilled ? ['usage', 'context'] : ['usage', 'context', '--backfill']
     const report = await runJson<ContextReport>(lgrassdPath, args)
     if (!report) return null
     // An earlier read can finish after a session switch has already reached the feed.
-    if (sequence < applied) return latestContexts
+    if (sequence < applied) return { tabs: latestContexts, turns: latestTurns }
     applied = sequence
     backfilled = true
     if (!watcher) {
@@ -82,13 +83,14 @@ function contextFeed(
       }
     }
     latestContexts = report.tabs
-    return report.tabs
+    latestTurns = report.turns ?? {}
+    return { tabs: latestContexts, turns: latestTurns }
   }
 
   const push = async (): Promise<void> => {
-    const tabs = await read()
+    const feed = await read()
     const sender = getSender()
-    if (tabs && sender && !sender.isDestroyed()) sender.send('usage:context-changed', tabs)
+    if (feed && sender && !sender.isDestroyed()) sender.send('usage:context-changed', feed)
   }
 
   return read

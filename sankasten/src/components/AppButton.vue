@@ -7,9 +7,11 @@ import AppSpinner from './AppSpinner.vue'
 
 const props = withDefaults(
   defineProps<{
-    // text is frameless, for a secondary action in a toolbar or a row. tone colors text and
-    // ghost; the other variants carry their own color. pressed marks a toggle that is on.
-    variant?: 'primary' | 'ghost' | 'danger' | 'text'
+    // text is frameless, for a secondary action in a toolbar or a row. inline has no box at all and
+    // takes the surrounding text's font and color, for a value in a readout that opens its details,
+    // so it lines up with the plain values beside it. tone colors text and ghost; the other
+    // variants carry their own color. pressed marks a toggle that is on.
+    variant?: 'primary' | 'ghost' | 'danger' | 'text' | 'inline'
     // xs only for an action inside a list, tree or menu row.
     size?: 'xs' | 'sm' | 'md'
     tone?: 'neutral' | 'accent' | 'info' | 'success' | 'danger'
@@ -166,6 +168,24 @@ defineExpose({ focus: () => el.value?.focus() })
 .text {
   background: transparent;
   color: var(--tone, var(--color-fg-secondary));
+}
+
+/* Declared after the sizes, so no size gives it a control's height or padding. */
+.inline {
+  height: auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted transparent;
+  text-underline-offset: 3px;
+}
+
+.inline:hover:not(:disabled) {
+  color: var(--color-fg-primary);
+  text-decoration-color: currentColor;
 }
 
 /* A tone colors the label of a ghost or text button and keeps it on hover. */

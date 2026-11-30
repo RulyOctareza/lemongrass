@@ -12,7 +12,10 @@ import (
 	"time"
 )
 
-const codexVendor = "codex"
+const (
+	codexVendor = "codex"
+	agyVendor   = "agy"
+)
 
 // Keep each conversation in its own file so a late write cannot replace another conversation's sample.
 func codexContextPath(home, tabID, sessionID string) string {

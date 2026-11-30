@@ -7,7 +7,10 @@ import {
   cacheLeftMs,
   cacheTtlKnown,
   closeReminderDue,
-  isColdAndLarge
+  idleOnly,
+  idleReminderDueAt,
+  isColdAndLarge,
+  largeIdleTokens
 } from '../preload/cacheState.ts'
 
 const at = (seconds: number): number => seconds * 1000
@@ -56,4 +59,23 @@ test('a Codex context sample cannot trigger a cache reminder or hold', () => {
   }
   assert.equal(closeReminderDue(codex, at(200)), false)
   assert.equal(isColdAndLarge(codex, at(3600)), false)
+})
+
+test('an Antigravity tab is never held or warned on an assumed lifetime', () => {
+  const agy = { vendor: 'agy' as const, used_tokens: 400_000, window_tokens: 1_048_576, seen_at: 0 }
+  assert.equal(isColdAndLarge(agy, at(3600)), false)
+  assert.equal(isColdAndLarge({ ...agy, vendor: undefined }, at(3600)), true)
+})
+
+test('an Antigravity tab reminds on idle time alone and names a large context', () => {
+  const agy = { vendor: 'agy' as const, used_tokens: 120_000, window_tokens: 1_048_576, seen_at: 0 }
+  assert.equal(idleOnly(agy), true)
+  assert.equal(closeReminderDue(agy, at(200)), false)
+  assert.equal(idleReminderDueAt(agy), at(15 * 60))
+  assert.equal(largeIdleTokens(agy), 120_000)
+  assert.equal(largeIdleTokens({ ...agy, used_tokens: 60_000 }), null)
+  const claude = { used_tokens: 120_000, window_tokens: 1_000_000, seen_at: 0, cache_ttl: 3600 }
+  assert.equal(idleOnly(claude), false)
+  assert.equal(largeIdleTokens(claude), null)
+  assert.equal(largeIdleTokens({ ...agy, vendor: 'codex' as const }), null)
 })

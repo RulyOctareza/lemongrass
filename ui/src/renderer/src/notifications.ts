@@ -18,7 +18,7 @@ import { isWindows } from './platform'
 import { askParts, askWhere } from './components/decisions/askOrigin'
 import { shellTitles } from './shellRegistry'
 import { cleanTitle, tabParts, type NamePart } from './tabNames'
-import { closeReminderFor, idleTaskReminderFor } from './closeReminder'
+import { closeReminderFor, idleTaskReminderFor, largeIdleReminderFor } from './closeReminder'
 import { vaultSession } from './vaultSession'
 import { approvals, openApprovals } from './workgroups'
 import {
@@ -140,8 +140,12 @@ export function sentenceOf(item: Notice): NamePart[] {
         tab,
         ' finished every Plans item of ',
         [{ text: item.subject ?? 'its task', mark: true }],
-        `${where}. Close the task while its cache is warm.`
+        item.detail === 'idle'
+          ? `${where}. Close the task when you are ready.`
+          : `${where}. Close the task while its cache is warm.`
       )
+    case 'tab-large-idle':
+      return line(tab, ` sat idle over a large context${where}. Its next prompt could be costly.`)
     case 'task-idle':
       return item.detail === 'approval'
         ? line(
@@ -438,13 +442,13 @@ function noteTab(
 const remindersNoted = new Set<string>()
 const startedAt = Date.now()
 
-type ReminderPopup = 'close' | 'idle' | 'approval'
+type ReminderPopup = 'close' | 'idle' | 'approval' | 'finished' | 'large'
 
 function noteReminder(
   project: Project,
   tabId: string,
   focused: boolean,
-  event: 'task-close-due' | 'task-idle',
+  event: 'task-close-due' | 'task-idle' | 'tab-large-idle',
   reminder: { task: string; seenAt: number; dueAt: number } | null,
   detail: string | undefined,
   popup: ReminderPopup
@@ -463,7 +467,7 @@ function noteReminder(
     projectPath: project.path,
     tabId,
     tabTitle: liveTitle(tabId) || undefined,
-    subject: reminder.task,
+    subject: reminder.task || undefined,
     detail,
     read: seen
   })
@@ -474,7 +478,15 @@ function noteReminder(
 
 function noteReminders(project: Project, tabId: string, focused: boolean, now: number): void {
   const close = closeReminderFor(project.path, tabId, now)
-  noteReminder(project, tabId, focused, 'task-close-due', close, undefined, 'close')
+  noteReminder(
+    project,
+    tabId,
+    focused,
+    'task-close-due',
+    close,
+    close?.idleOnly ? 'idle' : undefined,
+    close?.idleOnly ? 'finished' : 'close'
+  )
   const idle = idleTaskReminderFor(project.path, tabId, now)
   const approval = idle?.awaitingApproval === true
   noteReminder(
@@ -486,10 +498,20 @@ function noteReminders(project: Project, tabId: string, focused: boolean, now: n
     approval ? 'approval' : 'open',
     approval ? 'approval' : 'idle'
   )
+  const large = largeIdleReminderFor(project.path, tabId, now)
+  noteReminder(
+    project,
+    tabId,
+    focused,
+    'tab-large-idle',
+    large && { ...large, task: '' },
+    undefined,
+    'large'
+  )
 }
 
 // Unread reminder items color the bell like a waiting decision: each is the human's to act on.
-const ATTENTION_EVENTS = new Set(['task-close-due', 'task-idle'])
+const ATTENTION_EVENTS = new Set(['task-close-due', 'task-idle', 'tab-large-idle'])
 
 export function attentionWaiting(): boolean {
   return center.items.some((item) => !item.read && ATTENTION_EVENTS.has(item.event))

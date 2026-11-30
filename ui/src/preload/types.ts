@@ -1279,9 +1279,23 @@ export interface ContextUsage {
   used_tokens: number
   window_tokens: number
   seen_at: number
-  vendor?: 'codex'
+  // Absent for Claude, the only vendor whose records carry a cache lifetime.
+  vendor?: 'codex' | 'agy'
   // Seconds the session's latest prompt cache write lives for; absent when its transcript showed none.
   cache_ttl?: number
+}
+
+// One exchange from a human prompt to the agent's stop, read by lgrassd from the session's own log.
+export interface TurnUsage {
+  ended_at: number
+  input_tokens: number
+  cache_read_tokens: number
+}
+
+// Each tab's context figures, and the latest completed turns of its current session, oldest first.
+export interface ContextFeed {
+  tabs: Record<string, ContextUsage>
+  turns: Record<string, TurnUsage[]>
 }
 
 export interface UsageReport {
@@ -1615,6 +1629,7 @@ export type NoticeEvent =
   | 'tab-prompting'
   | 'task-close-due'
   | 'task-idle'
+  | 'tab-large-idle'
   | 'conflict-submitted'
   | 'update-available'
   | 'dep-problem'

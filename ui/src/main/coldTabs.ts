@@ -25,6 +25,16 @@ const TASK_POPUPS: Record<string, { title: string; body: (project: string) => st
   approval: {
     title: 'Task waiting for approval',
     body: (project) => `A task in ${project} is finished and waiting for your approval.`
+  },
+  finished: {
+    title: 'Task ready to close',
+    body: (project) =>
+      `An agent in ${project} finished its task 15 minutes ago. Close it when ready.`
+  },
+  large: {
+    title: 'Large idle tab',
+    body: (project) =>
+      `An agent in ${project} has sat idle 15 minutes over a large context. Its next prompt could be costly.`
   }
 }
 

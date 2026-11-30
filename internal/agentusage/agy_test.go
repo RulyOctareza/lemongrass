@@ -24,7 +24,7 @@ func TestAgyStatuslineFixture(t *testing.T) {
 	if err := RecordAgy(home, payload, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecordContext(home, "agy-tab", payload, now); err != nil {
+	if err := RecordAgyContext(home, "agy-tab", payload, now); err != nil {
 		t.Fatal(err)
 	}
 	rec, ok, err := ReadAgy(home)
@@ -38,7 +38,7 @@ func TestAgyStatuslineFixture(t *testing.T) {
 		t.Fatal("incorrect reset")
 	}
 	contexts, err := ReadContexts(home)
-	if err != nil || contexts["agy-tab"].UsedTokens != 7206 || contexts["agy-tab"].WindowTokens != 1048576 {
+	if err != nil || contexts["agy-tab"].UsedTokens != 7206 || contexts["agy-tab"].WindowTokens != 1048576 || contexts["agy-tab"].Vendor != "agy" {
 		t.Fatalf("contexts: %v %v", contexts, err)
 	}
 	before, _ := os.ReadFile(agyPath(home))

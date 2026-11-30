@@ -39,7 +39,7 @@ func cmdUsage(args []string) {
 	}
 }
 
-// cmdUsageContext prints each agent tab's context window use by tab id, and the directory those records live in so
+// cmdUsageContext prints each agent tab's context window use and latest turns by tab id, and the directory those records live in so
 // the app can watch it without knowing the layout. The directory is created here, since a watch needs it to exist.
 // --backfill also fills cache lifetimes missing from older records; the app asks for it once per start, since it
 // searches transcripts.
@@ -56,19 +56,22 @@ func cmdUsageContext(backfill bool) {
 	if err != nil {
 		fail(err)
 	}
+	turns := map[string][]agentusage.Turn{}
 	if store, err := session.Open(session.DBPath(), ""); err == nil {
 		if sessions, err := store.TabSessionsAllProjects(); err == nil {
 			if backfill {
 				agentusage.BackfillCacheTTL(home, tabs, sessions)
 			}
 			agentusage.MergeCodexContexts(home, tabs, sessions)
+			turns = agentusage.MergeTurns(home, sessions)
 		}
 		store.Close()
 	}
 	out := struct {
-		Dir  string                        `json:"dir"`
-		Tabs map[string]agentusage.Context `json:"tabs"`
-	}{dir, tabs}
+		Dir   string                        `json:"dir"`
+		Tabs  map[string]agentusage.Context `json:"tabs"`
+		Turns map[string][]agentusage.Turn  `json:"turns"`
+	}{dir, tabs, turns}
 	if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
 		fail(err)
 	}

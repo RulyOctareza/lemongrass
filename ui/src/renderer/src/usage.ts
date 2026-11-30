@@ -6,7 +6,7 @@ import type {
   AccountUsage,
   AgyUsage,
   CodexUsage,
-  ContextUsage,
+  ContextFeed,
   UsageWindow
 } from '../../preload/types'
 
@@ -49,14 +49,17 @@ export function startUsagePolling(): void {
 
 // Each agent tab's context window use by tab id. The main process pushes a fresh copy whenever a tab's figure
 // changes, so this needs no poll.
-export const contextStore = reactive<{ tabs: Record<string, ContextUsage> }>({ tabs: {} })
+export const contextStore = reactive<ContextFeed>({ tabs: {}, turns: {} })
+
+function applyContextFeed(feed: ContextFeed): void {
+  contextStore.tabs = feed.tabs
+  contextStore.turns = feed.turns ?? {}
+}
 
 export function startContextFeed(): void {
-  window.api.usage.onContexts((tabs) => {
-    contextStore.tabs = tabs
-  })
-  void window.api.usage.contexts().then((tabs) => {
-    if (tabs) contextStore.tabs = tabs
+  window.api.usage.onContexts(applyContextFeed)
+  void window.api.usage.contexts().then((feed) => {
+    if (feed) applyContextFeed(feed)
   })
 }
 

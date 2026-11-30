@@ -20,6 +20,12 @@ export function cacheLeftMs(context: ContextUsage, nowMs: number): number {
   return (context.seen_at + ttl) * 1000 - nowMs
 }
 
+// Only Claude Code writes a cache lifetime lemongrass can read. Codex and Antigravity expose none, so
+// their tabs are judged on idle time alone and never on an assumed lifetime.
+export function hasCacheLifetime(context: ContextUsage): boolean {
+  return !context.vendor
+}
+
 // Whether the tab's cache lifetime was read from its transcript rather than assumed.
 export function cacheTtlKnown(context: ContextUsage): boolean {
   return !!context.cache_ttl
@@ -30,7 +36,7 @@ export function cacheTtlKnown(context: ContextUsage): boolean {
 export function isColdAndLarge(context: ContextUsage | undefined, nowMs: number): boolean {
   return (
     !!context &&
-    context.vendor !== 'codex' &&
+    hasCacheLifetime(context) &&
     context.used_tokens > COLD_CONTEXT_TOKENS &&
     cacheLeftMs(context, nowMs) <= 0
   )
@@ -49,7 +55,7 @@ export function closeReminderDueAt(context: ContextUsage): number {
 
 export function closeReminderDue(context: ContextUsage, nowMs: number): boolean {
   return (
-    context.vendor !== 'codex' &&
+    hasCacheLifetime(context) &&
     nowMs >= closeReminderDueAt(context) &&
     cacheLeftMs(context, nowMs) > 0
   )
@@ -57,3 +63,18 @@ export function closeReminderDue(context: ContextUsage, nowMs: number): boolean 
 
 // An unfinished task whose tab has sat idle this long is one the human may have forgotten.
 export const IDLE_TASK_REMINDER_MS = 15 * 60 * 1000
+
+export function idleReminderDueAt(context: ContextUsage): number {
+  return context.seen_at * 1000 + IDLE_TASK_REMINDER_MS
+}
+
+// Vendors whose prompt cache has no lifetime lemongrass can read. Their reminders come at the idle
+// task mark and name only idle time and context size, never a countdown or an expiry.
+export function idleOnly(context: ContextUsage): boolean {
+  return context.vendor === 'agy'
+}
+
+// The context size an idle-only reminder names, null when small enough to resume cheaply.
+export function largeIdleTokens(context: ContextUsage): number | null {
+  return idleOnly(context) && context.used_tokens > COLD_CONTEXT_TOKENS ? context.used_tokens : null
+}

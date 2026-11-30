@@ -21,6 +21,7 @@ import TabIcon from './TabIcon.vue'
 import StripIcon from './StripIcon.vue'
 import UsageMeters from './UsageMeters.vue'
 import ContextMeter from './ContextMeter.vue'
+import CacheRateMeter from './CacheRateMeter.vue'
 import { accountLabel, accountStore } from '../accounts'
 import { claudeUsage, contextStore, resetText, seenText, tokenCount, usageStore } from '../usage'
 import {
@@ -51,9 +52,11 @@ import { ageNow } from '../ageClock'
 import { taskOfTab } from '../taskOwners'
 import {
   closeReminderFor,
+  largeIdleReminderFor,
   idleTaskReminderFor,
   type CloseReminder,
-  type IdleTaskReminder
+  type IdleTaskReminder,
+  type LargeIdleReminder
 } from '../closeReminder'
 import { type NamePart } from '../tabNames'
 import MarkedText from './MarkedText.vue'
@@ -103,6 +106,14 @@ const shellContext = computed(() => {
   if (active?.kind !== 'shell' || !['claude', 'agy', 'codex'].includes(active.command ?? ''))
     return null
   return contextStore.tabs[active.id] ?? null
+})
+
+const shellTurns = computed(() => {
+  const active = props.leaf.tabs.find((tab) => tab.id === props.leaf.activeTabId)
+  if (active?.kind !== 'shell' || !['claude', 'agy', 'codex'].includes(active.command ?? ''))
+    return null
+  const turns = contextStore.turns[active.id]
+  return turns?.length ? turns : null
 })
 
 const shellUsage = computed(() => {
@@ -453,7 +464,34 @@ const idleReminders = computed((): IdleTaskReminder[] => {
   return [reminder]
 })
 
+// An idle-only tab over a large context with no task reminder due.
+const largeIdleReminders = computed((): LargeIdleReminder[] => {
+  const tab = activeTab.value
+  if (tab?.kind !== 'shell') return []
+  const reminder = largeIdleReminderFor(props.project.path, tab.id, ageNow.value)
+  if (!reminder || dismissedReminders.value.has(reminderKey('large', { ...reminder, task: '' })))
+    return []
+  return [reminder]
+})
+
+function largeIdleParts(reminder: LargeIdleReminder): NamePart[] {
+  return [
+    { text: 'This tab' },
+    {
+      text: ` has sat idle ${spanText(reminder.idleMs)} over ${tokenCount(reminder.tokens)} tokens of context. Its next prompt could be costly.`
+    }
+  ]
+}
+
 function closeReminderParts(reminder: CloseReminder): NamePart[] {
+  if (reminder.idleOnly) {
+    return [
+      { text: 'This tab' },
+      { text: ' finished every Plans item of ' },
+      { text: reminder.task, mark: true },
+      { text: '. Close the task when you are ready.' }
+    ]
+  }
   const warmth = reminder.known
     ? `. Its cache stays warm for ${reminder.minutes} more min, so closing the task now costs little.`
     : `. Lemongrass couldn't read its cache lifetime and assumes 5 min, so it may stay warm for about ${reminder.minutes} more min. Closing the task now likely costs little.`
@@ -475,9 +513,11 @@ function idleReminderParts(reminder: IdleTaskReminder): NamePart[] {
     ]
   }
   const warmth =
-    reminder.warmMinutes === null
-      ? ''
-      : ` Its cache stays warm for ${reminder.warmMinutes} more min.`
+    reminder.tokens !== null
+      ? ` Its context is ${tokenCount(reminder.tokens)} tokens, so the next prompt could be costly.`
+      : reminder.warmMinutes === null
+        ? ''
+        : ` Its cache stays warm for ${reminder.warmMinutes} more min.`
   return [
     { text: 'This tab stopped working on ' },
     task,
@@ -741,7 +781,13 @@ onBeforeUnmount(() => {
 
       <!-- Floats over the top of the body, so a notice never moves the terminal under it. -->
       <div
-        v-if="closeReminders.length || idleReminders.length || showStale || assumedCold"
+        v-if="
+          closeReminders.length ||
+          idleReminders.length ||
+          largeIdleReminders.length ||
+          showStale ||
+          assumedCold
+        "
         class="pane-notices"
       >
         <div v-if="assumedCold">
@@ -794,6 +840,19 @@ onBeforeUnmount(() => {
             </template>
           </AppBanner>
         </div>
+        <div v-for="reminder in largeIdleReminders" :key="`large-${reminder.tabId}`">
+          <AppBanner tone="info" floating>
+            <MarkedText :parts="largeIdleParts(reminder)" capitalize />
+            <template #actions>
+              <AppIconButton
+                icon="close"
+                label="Dismiss"
+                size="sm"
+                @click="dismissReminder(reminderKey('large', { ...reminder, task: '' }))"
+              />
+            </template>
+          </AppBanner>
+        </div>
 
         <div v-if="showStale">
           <AppBanner tone="info" floating>
@@ -813,7 +872,10 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-if="shellGroup || shellAccount || shellUsage || shellContext" class="group-strip">
+    <div
+      v-if="shellGroup || shellAccount || shellUsage || shellContext || shellTurns"
+      class="group-strip"
+    >
       <span v-if="shellAccount" class="strip-item" :title="`Account: ${shellAccount}`">
         <StripIcon name="account" />
         {{ shellAccount }}
@@ -838,6 +900,10 @@ onBeforeUnmount(() => {
       <span v-if="shellContext" class="strip-item">
         <StripIcon name="context" />
         <ContextMeter :context="shellContext" />
+      </span>
+      <span v-if="shellTurns" class="strip-item">
+        <StripIcon name="cache" />
+        <CacheRateMeter :turns="shellTurns" />
       </span>
     </div>
 

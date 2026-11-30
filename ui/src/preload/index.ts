@@ -15,7 +15,7 @@ import type {
   NoticeInput,
   AccountInfo,
   AccountRemoveResult,
-  ContextUsage,
+  ContextFeed,
   UsageReport,
   StatusLineChainState,
   UpdateState,
@@ -176,7 +176,7 @@ const tabSessions = {
   taskPopup: (
     projectPath: string,
     tabId: string,
-    kind: 'close' | 'idle' | 'approval'
+    kind: 'close' | 'idle' | 'approval' | 'finished' | 'large'
   ): Promise<void> => ipcRenderer.invoke('tabSessions:taskPopup', projectPath, tabId, kind),
   // A click on that popup, asking the renderer to show the tab.
   onOpenTab: (callback: (target: { tabId: string }) => void): (() => void) => {
@@ -773,12 +773,9 @@ const usage = {
   statusLine: (): Promise<StatusLineChainState | null> => ipcRenderer.invoke('statusline:state'),
   setStatusLine: (enabled: boolean): Promise<StatusLineChainState | null> =>
     ipcRenderer.invoke('statusline:set', enabled),
-  contexts: (): Promise<Record<string, ContextUsage> | null> => ipcRenderer.invoke('usage:context'),
-  onContexts: (callback: (tabs: Record<string, ContextUsage>) => void): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      tabs: Record<string, ContextUsage>
-    ): void => callback(tabs)
+  contexts: (): Promise<ContextFeed | null> => ipcRenderer.invoke('usage:context'),
+  onContexts: (callback: (feed: ContextFeed) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, feed: ContextFeed): void => callback(feed)
     ipcRenderer.on('usage:context-changed', listener)
     return () => ipcRenderer.removeListener('usage:context-changed', listener)
   }

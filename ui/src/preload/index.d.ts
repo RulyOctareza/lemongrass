@@ -29,7 +29,7 @@ import type {
   NoticeInput,
   AccountInfo,
   AccountRemoveResult,
-  ContextUsage,
+  ContextFeed,
   UsageReport,
   StatusLineChainState,
   UpdateState,
@@ -191,8 +191,8 @@ interface Api {
     get: () => Promise<UsageReport | null>
     statusLine: () => Promise<StatusLineChainState | null>
     setStatusLine: (enabled: boolean) => Promise<StatusLineChainState | null>
-    contexts: () => Promise<Record<string, ContextUsage> | null>
-    onContexts: (callback: (tabs: Record<string, ContextUsage>) => void) => () => void
+    contexts: () => Promise<ContextFeed | null>
+    onContexts: (callback: (feed: ContextFeed) => void) => () => void
   }
   notifications: {
     list: () => Promise<Notice[]>
@@ -249,7 +249,7 @@ interface Api {
     taskPopup: (
       projectPath: string,
       tabId: string,
-      kind: 'close' | 'idle' | 'approval'
+      kind: 'close' | 'idle' | 'approval' | 'finished' | 'large'
     ) => Promise<void>
     onOpenTab: (callback: (target: { tabId: string }) => void) => () => void
     onStateChanged: (callback: (change: TabStateChange) => void) => () => void

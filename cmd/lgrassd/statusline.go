@@ -110,7 +110,7 @@ func runAgyStatusLine(home, tabID string, payload []byte, now time.Time, stdout,
 		if err := agentusage.RecordAgy(home, payload, now); err != nil {
 			fmt.Fprintln(stderr, err)
 		}
-		if err := agentusage.RecordContext(home, tabID, payload, now); err != nil {
+		if err := agentusage.RecordAgyContext(home, tabID, payload, now); err != nil {
 			fmt.Fprintln(stderr, err)
 		}
 	}

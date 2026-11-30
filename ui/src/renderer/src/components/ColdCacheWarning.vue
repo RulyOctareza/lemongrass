@@ -79,31 +79,34 @@ onMounted(async () => {
       tabindex="-1"
       @keydown="onKeydown"
     >
-      <AppIcon class="cold-icon" name="warning" :size="20" />
-      <p id="cold-title" class="cold-title">This session's cache has expired</p>
-      <p class="cold-text">
-        Its last response was {{ facts.idle }} ago, and its prompt cache lives {{ facts.ttl }}. The
-        next prompt resends about {{ facts.tokens }} tokens of context at full price.
-      </p>
+      <div class="cold-head">
+        <AppIcon class="cold-icon" name="warning" :size="18" />
+        <p id="cold-title" class="cold-title">Cache expired</p>
+      </div>
+      <div class="cold-facts">
+        <p class="cold-text">
+          The next prompt resends about {{ facts.tokens }} tokens at full price.
+        </p>
+        <p class="cold-meta">Idle {{ facts.idle }}. The cache lasts {{ facts.ttl }}.</p>
+      </div>
       <p v-if="facts.nudge" class="cold-text">
-        A thread message is waiting for this tab. It reaches the agent with your next prompt.
+        A thread message is waiting. It arrives with your next prompt.
       </p>
       <p v-if="facts.task" class="cold-text">
         <MarkedText
           :parts="[
-            { text: 'This tab works on ' },
+            { text: 'A fresh tab picks up ' },
             { text: facts.task, mark: true },
-            { text: `. A fresh tab can pick it up from the task's files for far less.` }
+            { text: ' from its files for far less.' }
           ]"
         />
       </p>
       <div class="cold-actions">
-        <span class="cold-keys">Esc continues</span>
         <AppButton :variant="facts.task ? 'ghost' : 'primary'" @click="onContinue">
-          Continue anyway
+          Continue
         </AppButton>
         <AppButton v-if="facts.task" variant="primary" @click="onFreshTab">
-          Fresh tab on {{ facts.task }}
+          Open fresh tab
         </AppButton>
       </div>
     </div>
@@ -128,7 +131,7 @@ onMounted(async () => {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-3);
-  max-width: 460px;
+  max-width: 420px;
   padding: var(--space-5);
   background: var(--color-surface-2);
   border: 1px solid var(--color-amber-dim);
@@ -142,7 +145,14 @@ onMounted(async () => {
   border-color: var(--color-amber);
 }
 
+.cold-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .cold-icon {
+  flex-shrink: 0;
   color: var(--color-amber);
 }
 
@@ -153,11 +163,23 @@ onMounted(async () => {
   font-weight: 600;
 }
 
+.cold-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 .cold-text {
   margin: 0;
   color: var(--color-fg-secondary);
   font-size: var(--text-sm);
   line-height: var(--leading-snug);
+}
+
+.cold-meta {
+  margin: 0;
+  color: var(--color-fg-muted);
+  font-size: var(--text-xs);
 }
 
 .cold-actions {
@@ -166,12 +188,6 @@ onMounted(async () => {
   gap: var(--space-2);
   align-self: stretch;
   justify-content: flex-end;
-  margin-top: var(--space-2);
-}
-
-.cold-keys {
-  margin-right: auto;
-  color: var(--color-fg-muted);
-  font-size: var(--text-xs);
+  margin-top: var(--space-1);
 }
 </style>

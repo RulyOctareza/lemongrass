@@ -25,6 +25,7 @@ const KINDS: Record<NoticeEvent, NoticeKind> = {
   'tab-prompting': 'agent',
   'task-close-due': 'agent',
   'task-idle': 'agent',
+  'tab-large-idle': 'agent',
   'conflict-submitted': 'agent',
   'update-available': 'app',
   'dep-problem': 'app',

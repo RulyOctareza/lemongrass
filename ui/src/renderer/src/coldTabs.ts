@@ -7,7 +7,7 @@ import { ageNow } from './ageClock'
 import { contextStore } from './usage'
 
 // Both maps hold the tab's last response time (seen_at) when the event happened, so a new response
-// clears them without a reset: Continue anyway lasts until the tab goes cold again, and a held
+// clears them without a reset: Continue lasts until the tab goes cold again, and a held
 // nudge note until the agent has answered.
 const continuedAt = reactive<Record<string, number>>({})
 const nudgeHeldAt = reactive<Record<string, number>>({})

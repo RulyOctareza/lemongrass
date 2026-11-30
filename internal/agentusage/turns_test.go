@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (C) 2026 The Lemongrass Authors
+
+package agentusage
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func claudePromptLine(text string) string {
+	return fmt.Sprintf(`{"type":"user","timestamp":"2026-11-30T10:00:00Z","message":{"role":"user","content":%q}}`+"\n", text)
+}
+
+func claudeToolResultLine() string {
+	return `{"type":"user","timestamp":"2026-11-30T10:00:01Z","toolUseResult":{},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}` + "\n"
+}
+
+func claudeAssistantLine(id, at string, input, write, read int64) string {
+	return fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"id":%q,"usage":{"input_tokens":%d,"cache_creation_input_tokens":%d,"cache_read_input_tokens":%d,"output_tokens":5}}}`+"\n", at, id, input, write, read)
+}
+
+func appendLog(t *testing.T, path string, lines ...string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for _, l := range lines {
+		if _, err := f.WriteString(l); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRecordTurnsClaude(t *testing.T) {
+	home := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "s1.jsonl")
+	appendLog(t, logPath,
+		claudeAssistantLine("m0", "2026-11-30T09:00:00Z", 1, 0, 100), // before any prompt in the log
+		claudePromptLine("first"),
+		claudeAssistantLine("m1", "2026-11-30T10:00:02Z", 10, 90, 0),
+		claudeAssistantLine("m1", "2026-11-30T10:00:02Z", 10, 90, 0), // same message on a second line
+		claudeToolResultLine(),
+		`{"type":"assistant","isSidechain":true,"timestamp":"2026-11-30T10:00:03Z","message":{"id":"side","usage":{"input_tokens":500}}}`+"\n",
+		`{"type":"user","isMeta":true,"message":{"content":"meta"}}`+"\n",
+		claudeAssistantLine("m2", "2026-11-30T10:00:04Z", 5, 5, 90),
+		claudePromptLine("<command-name>/model</command-name>"),
+		claudePromptLine("second"),
+		claudeAssistantLine("m3", "2026-11-30T11:00:00Z", 20, 0, 80),
+	)
+	if err := RecordTurns(home, "tab-1", "s1", "claude", logPath); err != nil {
+		t.Fatal(err)
+	}
+	got := MergeTurns(home, map[string]string{"tab-1": "s1"})["tab-1"]
+	want := []Turn{
+		{EndedAt: 1796032804, Input: 200, CacheRead: 90},
+		{EndedAt: 1796036400, Input: 100, CacheRead: 80},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("turns = %+v, want %+v", got, want)
+	}
+}
+
+func TestRecordTurnsReadsOnlyNewBytes(t *testing.T) {
+	home := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "s1.jsonl")
+	appendLog(t, logPath, claudePromptLine("one"), claudeAssistantLine("m1", "2026-11-30T10:00:00Z", 10, 0, 0))
+	// A line the agent has not finished writing is left for the next Stop.
+	appendLog(t, logPath, `{"type":"assistant","timestamp":"2026-11-30T10:00:01Z","message":{"id":"m2","usage":{"input_tokens":1`)
+	if err := RecordTurns(home, "tab-1", "s1", "claude", logPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := MergeTurns(home, map[string]string{"tab-1": "s1"})["tab-1"]; len(got) != 1 || got[0].Input != 10 {
+		t.Fatalf("first scan = %+v", got)
+	}
+	appendLog(t, logPath, `0,"cache_read_input_tokens":90}}}`+"\n", claudePromptLine("two"), claudeAssistantLine("m3", "2026-11-30T10:05:00Z", 1, 0, 99))
+	if err := RecordTurns(home, "tab-1", "s1", "claude", logPath); err != nil {
+		t.Fatal(err)
+	}
+	got := MergeTurns(home, map[string]string{"tab-1": "s1"})["tab-1"]
+	want := []Turn{{EndedAt: 1796032801, Input: 110, CacheRead: 90}, {EndedAt: 1796033100, Input: 100, CacheRead: 99}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("turns = %+v, want %+v", got, want)
+	}
+}
+
+func TestRecordTurnsRescansARewrittenLog(t *testing.T) {
+	home := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "s1.jsonl")
+	appendLog(t, logPath, claudePromptLine("one"), claudeAssistantLine("m1", "2026-11-30T10:00:00Z", 10, 0, 0))
+	if err := RecordTurns(home, "tab-1", "s1", "claude", logPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(logPath, []byte(claudePromptLine("new")+claudeAssistantLine("n1", "2026-11-30T12:00:00Z", 2, 0, 8)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordTurns(home, "tab-1", "s1", "claude", logPath); err != nil {
+		t.Fatal(err)
+	}
+	got := MergeTurns(home, map[string]string{"tab-1": "s1"})["tab-1"]
+	if want := []Turn{{EndedAt: 1796040000, Input: 10, CacheRead: 8}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("turns = %+v, want %+v", got, want)
+	}
+}
+
+func TestRecordTurnsAgy(t *testing.T) {
+	home := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "transcript_full.jsonl")
+	appendLog(t, logPath,
+		`{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"2026-11-30T10:00:00Z"}`+"\n",
+		`{"step_index":1,"source":"SYSTEM_SDK","type":"SYSTEM_MESSAGE","created_at":"2026-11-30T10:00:00Z"}`+"\n",
+		`{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-11-30T10:00:05Z","input_tokens":16242,"cache_read_tokens":0}`+"\n",
+		`{"step_index":3,"source":"MODEL","type":"GENERIC","created_at":"2026-11-30T10:00:06Z"}`+"\n",
+		`{"step_index":4,"source":"MODEL","type":"PLANNER_RESPONSE","created_at":"2026-11-30T10:00:09Z","input_tokens":2110,"cache_read_tokens":16243}`+"\n",
+		`{"step_index":5,"source":"USER_EXPLICIT","type":"USER_INPUT","created_at":"2026-11-30T11:00:00Z"}`+"\n",
+	)
+	if err := RecordTurns(home, "tab-1", "conv-1", "agy", logPath); err != nil {
+		t.Fatal(err)
+	}
+	got := MergeTurns(home, map[string]string{"tab-1": "conv-1"})["tab-1"]
+	if want := []Turn{{EndedAt: 1796032809, Input: 34595, CacheRead: 16243}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("turns = %+v, want %+v", got, want)
+	}
+}
+
+func TestMergeTurnsKeepsTheCurrentSessionAndTheLastTen(t *testing.T) {
+	home := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "s1.jsonl")
+	for i := range 12 {
+		appendLog(t, logPath, claudePromptLine("p"), claudeAssistantLine(fmt.Sprintf("m%d", i), "2026-11-30T10:00:00Z", int64(i+1), 0, 0))
+	}
+	if err := RecordTurns(home, "tab-1", "s1", "claude", logPath); err != nil {
+		t.Fatal(err)
+	}
+	got := MergeTurns(home, map[string]string{"tab-1": "s1"})["tab-1"]
+	if len(got) != turnsKept || got[0].Input != 3 || got[turnsKept-1].Input != 12 {
+		t.Fatalf("turns = %+v", got)
+	}
+	if other := MergeTurns(home, map[string]string{"tab-1": "s2"}); len(other) != 0 {
+		t.Fatalf("a switched session showed %+v", other)
+	}
+	if err := RecordTurns(home, "tab-1", "s1", "codex", logPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(turnsPath(home, "tab-1")); err != nil {
+		t.Fatal(err)
+	}
+	contexts, err := ReadContexts(home)
+	if err != nil || len(contexts) != 0 {
+		t.Fatalf("turn log read as a context record: %+v %v", contexts, err)
+	}
+}
