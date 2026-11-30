@@ -169,7 +169,7 @@ func TestCheckSkillsInstalledPerVendor(t *testing.T) {
 
 func TestParseAdditionTakesOnlyThinkersWithFreshLabels(t *testing.T) {
 	taken := []string{"lead", "reviewer"}
-	cfg, err := ParseAddition([]byte("thinkers:\n  - {label: tester, vendor: codex, prompt: Write tests.}\n  - {label: docs, vendor: claude, prompt: Write docs.}"), t.TempDir(), taken)
+	cfg, err := ParseAddition([]byte("thinkers:\n  - {label: tester, vendor: codex, prompt: Write tests.}\n  - {label: docs, vendor: claude, prompt: Write docs.}"), t.TempDir(), taken, 0)
 	if err != nil {
 		t.Fatalf("ParseAddition: %v", err)
 	}
@@ -186,7 +186,7 @@ func TestParseAdditionTakesOnlyThinkersWithFreshLabels(t *testing.T) {
 		"duplicate label": "thinkers:\n  - {label: a, vendor: claude, prompt: x}\n  - {label: a, vendor: codex, prompt: y}",
 	}
 	for name, body := range cases {
-		if _, err := ParseAddition([]byte(body), t.TempDir(), taken); err == nil {
+		if _, err := ParseAddition([]byte(body), t.TempDir(), taken, 0); err == nil {
 			t.Errorf("%s accepted", name)
 		} else if !strings.HasPrefix(err.Error(), "workgroup: ") {
 			t.Errorf("%s error %q lacks the package prefix", name, err)
@@ -203,6 +203,38 @@ func TestParseHasNoUpperThinkerLimit(t *testing.T) {
 	cfg, err := Parse([]byte(body.String()), t.TempDir())
 	if err != nil || len(cfg.Thinkers) != 12 {
 		t.Errorf("Parse of 12 thinkers = %d, %v", len(cfg.Thinkers), err)
+	}
+}
+
+func agyConfig(agy int) string {
+	var body strings.Builder
+	body.WriteString("thinkers:\n  - {label: c0, vendor: claude, prompt: x}\n")
+	for i := 0; i < agy; i++ {
+		fmt.Fprintf(&body, "  - {label: a%d, vendor: agy, prompt: x}\n", i)
+	}
+	return body.String()
+}
+
+func TestParseCapsAntigravityThinkers(t *testing.T) {
+	if _, err := Parse([]byte("name: g\n"+agyConfig(MaxAgyThinkers)), t.TempDir()); err != nil {
+		t.Errorf("%d agy thinkers refused: %v", MaxAgyThinkers, err)
+	}
+	_, err := Parse([]byte("name: g\n"+agyConfig(MaxAgyThinkers+1)), t.TempDir())
+	if err == nil || !strings.HasPrefix(err.Error(), "workgroup: ") || !strings.Contains(err.Error(), "limit is 2") {
+		t.Errorf("%d agy thinkers: err = %v", MaxAgyThinkers+1, err)
+	}
+}
+
+func TestParseAdditionCountsTheGroupsAntigravityThinkers(t *testing.T) {
+	taken := []string{"lead"}
+	if _, err := ParseAddition([]byte(agyConfig(1)), t.TempDir(), taken, MaxAgyThinkers-1); err != nil {
+		t.Errorf("reaching the limit refused: %v", err)
+	}
+	if _, err := ParseAddition([]byte(agyConfig(1)), t.TempDir(), taken, MaxAgyThinkers); err == nil {
+		t.Error("an agy thinker past the limit accepted")
+	}
+	if _, err := ParseAddition([]byte(agyConfig(0)), t.TempDir(), taken, MaxAgyThinkers); err != nil {
+		t.Errorf("a claude thinker refused in a group at the agy limit: %v", err)
 	}
 }
 

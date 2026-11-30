@@ -30,6 +30,10 @@ const (
 	MaxPromptRunes    = 3000
 	MaxNameRunes      = 120
 	defaultLeaderName = "leader"
+
+	// Every Antigravity thinker runs on the user's one Google login, and Google's consumer terms do not support
+	// wrapping agy in other apps, so a group keeps the number of unattended agy sessions small.
+	MaxAgyThinkers = 2
 )
 
 var (
@@ -86,19 +90,22 @@ func Parse(data []byte, baseDir string) (Config, error) {
 	if err := validateThinkers(cfg.Thinkers, []string{cfg.LeaderLabel}, baseDir); err != nil {
 		return Config{}, err
 	}
+	if err := checkAgyThinkers(cfg.Thinkers, 0); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
 }
 
-// LoadAddition reads the config of `lgrass workgroup add`, which lists only thinkers, since the group's name and leader come from the live group. A new label must not repeat any of taken, the group's current labels.
-func LoadAddition(path string, taken []string) (Config, error) {
+// LoadAddition reads the config of `lgrass workgroup add`, which lists only thinkers, since the group's name and leader come from the live group. A new label must not repeat any of taken, the group's current labels, and existingAgy is the group's current Antigravity thinkers, closed tabs included.
+func LoadAddition(path string, taken []string, existingAgy int) (Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return Config{}, fmt.Errorf("workgroup: reading config: %w", err)
 	}
-	return ParseAddition(data, filepath.Dir(path), taken)
+	return ParseAddition(data, filepath.Dir(path), taken, existingAgy)
 }
 
-func ParseAddition(data []byte, baseDir string, taken []string) (Config, error) {
+func ParseAddition(data []byte, baseDir string, taken []string, existingAgy int) (Config, error) {
 	cfg, err := decode(data)
 	if err != nil {
 		return Config{}, err
@@ -109,7 +116,23 @@ func ParseAddition(data []byte, baseDir string, taken []string) (Config, error) 
 	if err := validateThinkers(cfg.Thinkers, taken, baseDir); err != nil {
 		return Config{}, err
 	}
+	if err := checkAgyThinkers(cfg.Thinkers, existingAgy); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func checkAgyThinkers(thinkers []Thinker, existing int) error {
+	total := existing
+	for _, c := range thinkers {
+		if c.Vendor == "agy" {
+			total++
+		}
+	}
+	if total > MaxAgyThinkers {
+		return fmt.Errorf("workgroup: the group would have %d Antigravity thinkers and the limit is %d; run the others on claude or codex", total, MaxAgyThinkers)
+	}
+	return nil
 }
 
 func decode(data []byte) (Config, error) {
