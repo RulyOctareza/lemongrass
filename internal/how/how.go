@@ -81,7 +81,7 @@ var domains = map[string]map[string]action{
 	// procedures that need it print the same fragment.
 	"write": {
 		"activities": {summary: "The dated log beside every task: `lgrass how write activities`", run: titled("Writing activities.md", "write/activities.md")},
-		"chapter":    {summary: "Where a book chapter goes and how to write it: `lgrass how write chapter`", run: static("write/chapter.md", "write/chapter-rules.md")},
+		"book":       {summary: "The books and their toc: a chapter, and starting, splitting, merging or renaming a book: `lgrass how write book`", run: bookManual},
 		"debug":      {summary: "The file of a fault being chased: `lgrass how write debug`", run: titled("Writing debug.md", "write/debug.md")},
 		"handover":   {summary: "A handover file and its whiteboard row: `lgrass how write handover`", run: titled("Writing a handover", "write/handover.md")},
 		"law":        {summary: "A law the human approved, and its summary line: `lgrass how write law`", run: static("write/law.md")},
@@ -142,7 +142,22 @@ var needsBiblio = map[string]bool{"keeper": true, "task": true, "toolbox": true,
 
 // retiredDomains points a command from an older orientation at the action that replaced it, since a running session
 // keeps the orientation it started with.
-var retiredDomains = map[string]string{"book": "write chapter", "laws": "write law"}
+var retiredDomains = map[string]string{"book": "write book", "laws": "write law"}
+
+// actionAliases gives an action the other names a model reaches for, such as `write chapter` for `write book`. An alias
+// runs its action but gets no list line, so the list keeps one line per manual while no likely name fails.
+var actionAliases = map[string]map[string]string{
+	"write": {"books": "book", "chapter": "book", "chapters": "book"},
+}
+
+// resolveAction finds an action by its name or one of its aliases.
+func resolveAction(domain, name string) (action, bool) {
+	if to, ok := actionAliases[domain][name]; ok {
+		name = to
+	}
+	act, ok := domains[domain][name]
+	return act, ok
+}
 
 func hasBiblio(root string) bool {
 	info, err := os.Stat(filepath.Join(root, "biblio"))
@@ -161,6 +176,16 @@ func static(paths ...string) func(root string, args []string) (string, error) {
 		}
 		return strings.Join(parts, "\n\n") + "\n", nil
 	}
+}
+
+// bookManual adds the chapter rules under their own heading here, because the task close prints the same fragment
+// without one.
+func bookManual(root string, args []string) (string, error) {
+	text, err := static("write/book.md")(root, args)
+	if err != nil {
+		return "", err
+	}
+	return text + "\n## Writing a chapter\n\n" + fragment("write/chapter-rules.md", nil) + "\n", nil
 }
 
 // titled serves a manual like static, under a heading, for a fragment that procedures also print without one.
@@ -195,7 +220,7 @@ func RenderEnv(env Env, args []string) (string, error) {
 	if len(args) == 1 {
 		return listActions(args[0], actions), nil
 	}
-	act, ok := actions[args[1]]
+	act, ok := resolveAction(args[0], args[1])
 	if !ok {
 		return "", fmt.Errorf("how: unknown action %q in %s\n\n%s", args[1], args[0], listActions(args[0], actions))
 	}
@@ -210,7 +235,7 @@ func RenderEnv(env Env, args []string) (string, error) {
 
 // Known reports whether domain and action name an existing action, without running it.
 func Known(domain, actionName string) bool {
-	_, ok := domains[domain][actionName]
+	_, ok := resolveAction(domain, actionName)
 	return ok
 }
 

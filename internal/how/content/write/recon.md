@@ -3,4 +3,4 @@
 - what is settled, with the evidence behind it;
 - what is still open.
 
-The chronological narrative goes to `activities.md`. Once settled, the findings become a book chapter (`lgrass how write chapter`), or the task closes with no chapter when the answer is "not worth pursuing".
+The chronological narrative goes to `activities.md`. Once settled, the findings become a book chapter (`lgrass how write book`), or the task closes with no chapter when the answer is "not worth pursuing".

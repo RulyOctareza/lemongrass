@@ -20,7 +20,7 @@ func TestManualsRender(t *testing.T) {
 		"leader create":    {"lgrass workgroup create <config>", "lgrass how thinker start", "lgrass how task close <slug>", "lgrass how task handover <slug>"},
 		"thinker start":    {"lgrass workgroup thread", "wait for the leader's go"},
 		"write activities": {"# Writing activities.md", "- YYYY-MM-DD: <what happened>", "never a transcript"},
-		"write chapter":    {"Split.", "never how it broke", "toc.md"},
+		"write book":       {"# Writing to the books", "Split.", "**Merge**", "**Rename**", "**Retag**", "`warning:`", "## Writing a chapter\n\nA chapter records how the system works", "toc.md"},
 		"write debug":      {"# Writing debug.md", "root cause"},
 		"write handover":   {"# Writing a handover", "biblio/handover/<slug>.md", "## Status (authoritative", "N. <slug> [tags] -> <slug>.md"},
 		"write law":        {"explicit yes", "biblio/laws/summary.md", "Never write a law to memory"},
@@ -42,10 +42,29 @@ func TestManualsRender(t *testing.T) {
 
 func TestRetiredDomainsPointAtWrite(t *testing.T) {
 	root := biblioRoot(t)
-	for cmd, want := range map[string]string{"book write": "lgrass how write chapter", "laws write": "lgrass how write law"} {
+	for cmd, want := range map[string]string{"book write": "lgrass how write book", "laws write": "lgrass how write law"} {
 		if _, err := Render(root, strings.Fields(cmd)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: err = %v, want a pointer at %q", cmd, err, want)
 		}
+	}
+}
+
+// A model outside this project may reach for the books by any of these names, so each runs the one manual, while the
+// list keeps a single line for it.
+func TestWriteBookAliases(t *testing.T) {
+	root := biblioRoot(t)
+	book := render(t, root, "write", "book")
+	for _, name := range []string{"chapter", "books", "chapters"} {
+		if out := render(t, root, "write", name); out != book {
+			t.Errorf("write %s differs from write book", name)
+		}
+		if !Known("write", name) {
+			t.Errorf("write %s is not known", name)
+		}
+	}
+	list := render(t, root, "write")
+	if !strings.Contains(list, "lgrass how write book") || strings.Contains(list, "write chapter") || strings.Contains(list, "write books") {
+		t.Errorf("list = %q", list)
 	}
 }
 
@@ -86,7 +105,7 @@ func TestHandoverNew(t *testing.T) {
 	root := t.TempDir()
 	task(t, root, "feat", "- [x] a", "- [ ] b")
 	out := render(t, root, "task", "handover", "feat")
-	for _, want := range []string{"New handover for feat: 1 of 2", "biblio/handover/feat.md", "-> feat.md", "i-write-memory", "**Books.**", "lgrass how write chapter"} {
+	for _, want := range []string{"New handover for feat: 1 of 2", "biblio/handover/feat.md", "-> feat.md", "i-write-memory", "**Books.**", "lgrass how write book"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in %q", want, out)
 		}
@@ -98,7 +117,7 @@ func TestHandoverUpdateChecksWhiteboard(t *testing.T) {
 	task(t, root, "feat", "- [ ] b")
 	writeFile(t, root, "biblio/handover/feat.md", "# feat")
 	out := render(t, root, "task", "handover", "feat")
-	if !strings.Contains(out, "Rewrite the Status") || !strings.Contains(out, "has no row") || !strings.Contains(out, "lgrass how write chapter") {
+	if !strings.Contains(out, "Rewrite the Status") || !strings.Contains(out, "has no row") || !strings.Contains(out, "lgrass how write book") {
 		t.Fatalf("out = %q", out)
 	}
 	writeFile(t, root, "biblio/handover/whiteboard.md", "1. feat [x] -> feat.md\n")
