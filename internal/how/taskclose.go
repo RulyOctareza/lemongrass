@@ -135,7 +135,6 @@ func taskClose(env Env, args []string) (string, error) {
 	if full {
 		steps = append(steps, closeStep{doneFile, []closeList{questions}}, closeStep{"full-git.md", []closeList{edited, elsewhere, named}})
 		steps = append(steps,
-			closeStep{"full-scope.md", []closeList{{"Written in the PRD:", matchingLines(readText(filepath.Join(dir, "prd.md")), scopeLine)}}},
 			closeStep{file: "full-docs.md"},
 			books,
 			closeStep{"full-laws.md", []closeList{{"Activity log lines that mention a correction:", matchingLines(readText(filepath.Join(dir, "activities.md")), correctionLine)}}})

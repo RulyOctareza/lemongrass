@@ -19,7 +19,6 @@ const (
 )
 
 var (
-	scopeLine      = regexp.MustCompile(`(?i)out of scope|not in scope|\bdeferred\b|\bfollow-?up\b|\bfor later\b|\blater task\b`)
 	correctionLine = regexp.MustCompile(`(?i)\bcorrect(ed|ion|ions)?\b`)
 	questionLine   = regexp.MustCompile(`(?i)\bTBD\b|open question|\bundecided\b`)
 	rootCause      = regexp.MustCompile(`(?i)root\s+cause`)

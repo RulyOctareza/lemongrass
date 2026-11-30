@@ -13,7 +13,11 @@ Lemongrass's tools read a PRD by its headings, so a PRD uses exactly the heading
 
 ## Objective
 
-<what the work sets out to do, and what is out of scope>
+<what the work sets out to do>
+
+## Out of scope
+
+<what the work leaves out, each with why>
 
 ## Plans
 
@@ -37,7 +41,8 @@ Lemongrass's tools read a PRD by its headings, so a PRD uses exactly the heading
 - [ ] User approval
 ```
 
-- Problem, Expectation and Objective hold prose or bullets, with no headings of their own.
+- Problem, Expectation, Objective and Out of scope hold prose or bullets, with no headings of their own.
+- Out of scope lists, one bullet each, what the work deliberately leaves out and why, so a later session can pick it up from the PRD alone. Settle it with the user when you show the plan.
 - `### Open decisions` exists once the task has had an open question. When one is settled, write the decision into Design decisions and cross the open line out by wrapping it in `~~`; never delete it. An open decision is never a checkbox, because every checkbox counts as a step.
 - Every phase is a `### Phase N: <deliverable>` heading, a one-phase task included, numbered from 1 in build order. Its steps are `- [ ]` items, flipped to `- [x]` once done and verified, and a step may hold indented `- [ ]` sub-steps. Nothing but steps goes under a phase heading.
 - A phase is an agreed, testable deliverable and never crosses a runtime boundary. Split into phases only when the work spans multiple domains or distant features; smaller actions within one domain are steps of one phase. Each part that can be verified on its own gets its own step, and the step says what verifies it.

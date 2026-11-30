@@ -313,7 +313,6 @@ func TestScansFillTheSteps(t *testing.T) {
 	writeFile(t, root, "biblio/scratchpad/bigger/notes.md", "no mention")
 	out := render(t, root, "task", "close", "big")
 	for _, want := range []string{
-		"   - Out of scope: the Windows side.",
 		"   - - 2026-11-05: The user corrected the retry order.",
 		"   - - [x] retry TBD",
 		"   - `biblio/scratchpad/other/notes.md:1`: Waits on big to land.",
@@ -455,4 +454,17 @@ func TestCloseOffersWorkFilesForTheToolbox(t *testing.T) {
 	writeFile(t, root, "biblio/scratchpad/scripted/slow.sql", "select 1;")
 	writeFile(t, root, "biblio/scratchpad/scripted/tools/check.sh", "true")
 	wantAll(t, render(t, root, "task", "close", "scripted"), "**Toolbox.**", "`slow.sql`", "`tools/check.sh`", "lgrass how toolbox add")
+}
+
+// The close never asks about scope: what a task leaves out is settled at the plan and kept in its Out of scope section.
+func TestCloseHasNoScopeStep(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "biblio/scratchpad/big/prd.md", "## Objective\nDo it.\n## Out of scope\n- The Windows side, since it ships later.\n## Plans\n- [x] one\n- [x] User approval\n")
+	writeFile(t, root, "biblio/scratchpad/big/activities.md", "- 2026-11-05: started\n")
+	out := render(t, root, "task", "close", "big")
+	for _, absent := range []string{"Out of scope", "Windows side", "track"} {
+		if strings.Contains(out, absent) {
+			t.Errorf("close mentions %q:\n%s", absent, out)
+		}
+	}
 }
