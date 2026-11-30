@@ -30,10 +30,10 @@ const last = computed(() => {
   return rate(turn.cache_read_tokens, turn.input_tokens)
 })
 
-// Oldest first, numbered so the newest turn has the biggest number at the bottom.
+// Oldest first, each numbered by its turn in the session, so the newest is at the bottom.
 const rows = computed(() =>
-  props.turns.map((turn, i) => ({
-    n: i + 1,
+  props.turns.map((turn) => ({
+    n: turn.turn,
     rate: rate(turn.cache_read_tokens, turn.input_tokens),
     input: tokenCount(turn.input_tokens)
   }))
@@ -137,7 +137,7 @@ onBeforeUnmount(() => listen(false))
 
 .cache-rate-row {
   display: grid;
-  grid-template-columns: 1.5em 1fr 3em 3.5em;
+  grid-template-columns: 2.5em 1fr 3em 3.5em;
   align-items: center;
   gap: var(--space-2);
   font-size: var(--text-xs);

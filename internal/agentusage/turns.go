@@ -22,6 +22,8 @@ import (
 // Turn is one exchange from a human prompt to the agent's stop: the input all its model requests sent, and how much
 // of that input the vendor served from its prompt cache.
 type Turn struct {
+	// Number counts the turn within its session, so the window of recent turns keeps its place as it rolls.
+	Number    int64 `json:"turn"`
 	EndedAt   int64 `json:"ended_at"`
 	Input     int64 `json:"input_tokens"`
 	CacheRead int64 `json:"cache_read_tokens"`
@@ -29,7 +31,11 @@ type Turn struct {
 
 const turnsKept = 10
 
-// turnLog is a tab's scan of its current session log. A long Claude session's last ten turns can span tens of MB,
+// A turn log nobody has written for this long belongs to a session that is gone.
+const turnLogKeep = 3 * 24 * time.Hour
+
+// turnLog is one session's scan of its log, kept per session so a tab that switches back to an earlier session
+// carries on from where it stopped instead of reading the log again. A long Claude session's last ten turns can span tens of MB,
 // so each Stop reads only the bytes added since the previous one, and the hashes around the offset catch a log that
 // was replaced or truncated underneath it.
 type turnLog struct {
@@ -46,8 +52,14 @@ type turnLog struct {
 	Turns []Turn `json:"turns"`
 }
 
-// The name carries a dot, so ReadContexts never takes it for a tab's context record.
-func turnsPath(home, tabID string) string {
+// Turn logs sit in the context directory because the app watches it for changes, and the name carries a dot, so
+// ReadContexts never takes one for a tab's context record.
+func turnsPath(home, sessionID string) string {
+	return filepath.Join(ContextDir(home), sessionID+".turns.json")
+}
+
+// Before turn logs were kept per session, each tab had one, named by its tab id.
+func legacyTurnsPath(home, tabID string) string {
 	return filepath.Join(ContextDir(home), tabID+".turns.json")
 }
 
@@ -81,8 +93,18 @@ func RecordTurns(home, tabID, sessionID, vendor, logPath string) error {
 	if err != nil || !info.Mode().IsRegular() {
 		return nil
 	}
-	path := turnsPath(home, tabID)
-	old, _ := readTurnLog(path)
+	path := turnsPath(home, sessionID)
+	old, err := readTurnLog(path)
+	if err != nil {
+		// A tab's log from before is adopted rather than rebuilt from the session log, so its kept turns are
+		// numbered from 1 once.
+		if legacy, err := readTurnLog(legacyTurnsPath(home, tabID)); err == nil && legacy.Session == sessionID {
+			old = legacy
+			for i := range old.Turns {
+				old.Turns[i].Number = int64(i + 1)
+			}
+		}
+	}
 	log := old
 	log.Turns = append([]Turn(nil), old.Turns...)
 	if log.Session != sessionID || log.Vendor != vendor || log.Path != logPath || log.Offset > info.Size() ||
@@ -115,7 +137,11 @@ func RecordTurns(home, tabID, sessionID, vendor, logPath string) error {
 	if prev, err := os.ReadFile(path); err == nil && bytes.Equal(prev, append(data, '\n')) {
 		return nil
 	}
-	return agentconf.WriteAtomic(path, append(data, '\n'), 0o600)
+	if err := agentconf.WriteAtomic(path, append(data, '\n'), 0o600); err != nil {
+		return err
+	}
+	pruneContexts(home, time.Now())
+	return nil
 }
 
 // MergeTurns returns the latest completed turns, oldest first, of each tab whose log belongs to the session the tab
@@ -123,10 +149,10 @@ func RecordTurns(home, tabID, sessionID, vendor, logPath string) error {
 func MergeTurns(home string, sessions map[string]string) map[string][]Turn {
 	out := map[string][]Turn{}
 	for tabID, sessionID := range sessions {
-		if !tabIDPattern.MatchString(tabID) {
+		if !tabIDPattern.MatchString(tabID) || !sessionIDPattern.MatchString(sessionID) {
 			continue
 		}
-		log, err := readTurnLog(turnsPath(home, tabID))
+		log, err := readTurnLog(turnsPath(home, sessionID))
 		if err != nil || log.Session != sessionID {
 			continue
 		}
@@ -168,10 +194,15 @@ func rangeHash(f *os.File, start, end int64) string {
 // startTurn opens a new turn, reusing the current one when no request was made in it, such as after a slash command
 // or an interruption.
 func (l *turnLog) startTurn() {
-	if n := len(l.Turns); n > 0 && l.Turns[n-1].Input == 0 {
+	n := len(l.Turns)
+	if n > 0 && l.Turns[n-1].Input == 0 {
 		return
 	}
-	l.Turns = append(l.Turns, Turn{})
+	next := int64(1)
+	if n > 0 {
+		next = l.Turns[n-1].Number + 1
+	}
+	l.Turns = append(l.Turns, Turn{Number: next})
 }
 
 // addRequest counts one model request in the current turn. Requests before the first prompt in the log, such as

@@ -1290,6 +1290,8 @@ export interface ContextUsage {
 
 // One exchange from a human prompt to the agent's stop, read by lgrassd from the session's own log.
 export interface TurnUsage {
+  // The turn's number within its session, so the latest turns keep their numbers as the window rolls.
+  turn: number
   ended_at: number
   input_tokens: number
   cache_read_tokens: number

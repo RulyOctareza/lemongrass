@@ -115,8 +115,12 @@ func pruneContexts(home string, now time.Time) {
 		return
 	}
 	for _, e := range entries {
+		keep := contextKeep
+		if strings.HasSuffix(e.Name(), ".turns.json") {
+			keep = turnLogKeep
+		}
 		info, err := e.Info()
-		if err != nil || !strings.HasSuffix(e.Name(), ".json") || now.Sub(info.ModTime()) < contextKeep {
+		if err != nil || !strings.HasSuffix(e.Name(), ".json") || now.Sub(info.ModTime()) < keep {
 			continue
 		}
 		os.Remove(filepath.Join(ContextDir(home), e.Name()))
