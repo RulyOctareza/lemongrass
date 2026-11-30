@@ -1283,6 +1283,9 @@ export interface ContextUsage {
   vendor?: 'codex' | 'agy'
   // Seconds the session's latest prompt cache write lives for; absent when its transcript showed none.
   cache_ttl?: number
+  // When a Codex tab's latest turn ended, in epoch seconds; absent while a turn runs. A Codex sample
+  // can come from mid-turn, so its idle time is counted from this.
+  turn_ended_at?: number
 }
 
 // One exchange from a human prompt to the agent's stop, read by lgrassd from the session's own log.

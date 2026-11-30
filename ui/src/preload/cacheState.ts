@@ -64,14 +64,22 @@ export function closeReminderDue(context: ContextUsage, nowMs: number): boolean 
 // An unfinished task whose tab has sat idle this long is one the human may have forgotten.
 export const IDLE_TASK_REMINDER_MS = 15 * 60 * 1000
 
-export function idleReminderDueAt(context: ContextUsage): number {
-  return context.seen_at * 1000 + IDLE_TASK_REMINDER_MS
+// When the tab's idle stretch began, in epoch seconds, or null while a Codex turn may still run:
+// its sample can come from mid-turn, so its idle time starts when the turn ended.
+export function idleSince(context: ContextUsage): number | null {
+  if (context.vendor === 'codex') return context.turn_ended_at || null
+  return context.seen_at
+}
+
+export function idleReminderDueAt(context: ContextUsage): number | null {
+  const since = idleSince(context)
+  return since === null ? null : since * 1000 + IDLE_TASK_REMINDER_MS
 }
 
 // Vendors whose prompt cache has no lifetime lemongrass can read. Their reminders come at the idle
 // task mark and name only idle time and context size, never a countdown or an expiry.
 export function idleOnly(context: ContextUsage): boolean {
-  return context.vendor === 'agy'
+  return context.vendor === 'agy' || context.vendor === 'codex'
 }
 
 // The context size an idle-only reminder names, null when small enough to resume cheaply.

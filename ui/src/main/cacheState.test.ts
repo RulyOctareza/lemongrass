@@ -9,6 +9,7 @@ import {
   closeReminderDue,
   idleOnly,
   idleReminderDueAt,
+  idleSince,
   isColdAndLarge,
   largeIdleTokens
 } from '../preload/cacheState.ts'
@@ -77,5 +78,20 @@ test('an Antigravity tab reminds on idle time alone and names a large context', 
   const claude = { used_tokens: 120_000, window_tokens: 1_000_000, seen_at: 0, cache_ttl: 3600 }
   assert.equal(idleOnly(claude), false)
   assert.equal(largeIdleTokens(claude), null)
-  assert.equal(largeIdleTokens({ ...agy, vendor: 'codex' as const }), null)
+})
+
+test('a Codex tab reminds on idle time from the end of its turn', () => {
+  const codex = {
+    vendor: 'codex' as const,
+    used_tokens: 143_488,
+    window_tokens: 475_000,
+    seen_at: 0
+  }
+  assert.equal(idleOnly(codex), true)
+  assert.equal(largeIdleTokens(codex), 143_488)
+  assert.equal(idleSince(codex), null)
+  assert.equal(idleReminderDueAt(codex), null)
+  assert.equal(idleSince({ ...codex, turn_ended_at: 600 }), 600)
+  assert.equal(idleReminderDueAt({ ...codex, turn_ended_at: 600 }), at(600 + 15 * 60))
+  assert.equal(idleSince({ ...codex, vendor: 'agy' as const }), 0)
 })

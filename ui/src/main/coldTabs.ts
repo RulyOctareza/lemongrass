@@ -14,8 +14,7 @@ const TAB_ID = /^[A-Za-z0-9-]{1,64}$/
 const TASK_POPUPS: Record<string, { title: string; body: (project: string) => string }> = {
   close: {
     title: 'Task ready to close',
-    body: (project) =>
-      `An agent finished its task in ${project}. Close it while its cache is still warm.`
+    body: (project) => `An agent finished its task in ${project}. Closing it now is still cheap.`
   },
   idle: {
     title: 'Unfinished task',

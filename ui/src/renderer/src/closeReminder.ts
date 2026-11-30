@@ -2,12 +2,11 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import {
-  cacheLeftMs,
-  cacheTtlKnown,
   closeReminderDue,
   closeReminderDueAt,
   idleOnly,
   idleReminderDueAt,
+  idleSince,
   largeIdleTokens
 } from '../../preload/cacheState'
 import { tabHookState } from './tabStates'
@@ -24,11 +23,7 @@ export interface CloseReminder {
   seenAt: number
   // When it became due, in epoch milliseconds.
   dueAt: number
-  // Whole minutes the cache has left, at least one.
-  minutes: number
-  // False when the lifetime is only assumed, which the wording must say.
-  known: boolean
-  // The vendor has no cache lifetime, so the wording names no cache at all.
+  // The vendor has no cache lifetime, so the reminder comes at the idle mark and asks for no hurry.
   idleOnly: boolean
 }
 
@@ -46,8 +41,9 @@ export function closeReminderFor(
   if (!task || !context || taskPlanStatus(projectPath, task) !== 'done') return null
   if (idleOnly(context)) {
     const dueAt = idleReminderDueAt(context)
-    if (nowMs < dueAt) return null
-    return { tabId, task, seenAt: context.seen_at, dueAt, minutes: 0, known: false, idleOnly: true }
+    if (dueAt === null || nowMs < dueAt) return null
+    const seenAt = idleSince(context) ?? context.seen_at
+    return { tabId, task, seenAt, dueAt, idleOnly: true }
   }
   if (!closeReminderDue(context, nowMs)) return null
   return {
@@ -55,8 +51,6 @@ export function closeReminderFor(
     task,
     seenAt: context.seen_at,
     dueAt: closeReminderDueAt(context),
-    minutes: Math.max(1, Math.floor(cacheLeftMs(context, nowMs) / 60_000)),
-    known: cacheTtlKnown(context),
     idleOnly: false
   }
 }
@@ -66,10 +60,8 @@ export interface IdleTaskReminder {
   task: string
   seenAt: number
   dueAt: number
-  // Time since the tab's last response.
+  // Time since the tab's last response, or since its Codex turn ended.
   idleMs: number
-  // Minutes its cache stays warm, only when the lifetime is known and has not run out.
-  warmMinutes: number | null
   // Only the user approval item is open: the work waits for the human, not the agent.
   awaitingApproval: boolean
   // Context tokens of an idle-only tab over the large threshold, which the banner names.
@@ -86,20 +78,18 @@ export function idleTaskReminderFor(
   if (tabHookState(tabId) !== 'idle') return null
   const task = taskOfTab(projectPath, tabId)
   const context = contextStore.tabs[tabId]
-  // Codex context can be sampled while a turn is still running.
-  if (!task || !context || context.vendor === 'codex') return null
+  if (!task || !context) return null
   const status = taskPlanStatus(projectPath, task)
   if (status === 'done') return null
+  const since = idleSince(context)
   const dueAt = idleReminderDueAt(context)
-  if (nowMs < dueAt) return null
-  const left = cacheLeftMs(context, nowMs)
+  if (since === null || dueAt === null || nowMs < dueAt) return null
   return {
     tabId,
     task,
-    seenAt: context.seen_at,
+    seenAt: since,
     dueAt,
-    idleMs: nowMs - context.seen_at * 1000,
-    warmMinutes: cacheTtlKnown(context) && left > 0 ? Math.max(1, Math.floor(left / 60_000)) : null,
+    idleMs: nowMs - since * 1000,
     awaitingApproval: status === 'approval',
     tokens: largeIdleTokens(context)
   }
@@ -125,9 +115,10 @@ export function largeIdleReminderFor(
   const context = contextStore.tabs[tabId]
   const tokens = context ? largeIdleTokens(context) : null
   if (!context || tokens === null) return null
+  const since = idleSince(context)
   const dueAt = idleReminderDueAt(context)
-  if (nowMs < dueAt) return null
+  if (since === null || dueAt === null || nowMs < dueAt) return null
   if (closeReminderFor(projectPath, tabId, nowMs) || idleTaskReminderFor(projectPath, tabId, nowMs))
     return null
-  return { tabId, seenAt: context.seen_at, dueAt, idleMs: nowMs - context.seen_at * 1000, tokens }
+  return { tabId, seenAt: since, dueAt, idleMs: nowMs - since * 1000, tokens }
 }

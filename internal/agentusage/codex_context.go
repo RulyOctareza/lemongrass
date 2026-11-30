@@ -34,10 +34,28 @@ func RecordCodexContext(home, tabID, sessionID, transcriptPath, model string, re
 	if !observed && oldErr == nil {
 		rec = old
 	}
+	if oldErr == nil {
+		rec.TurnEndedAt = old.TurnEndedAt
+	}
 	rec.Vendor = codexVendor
 	if !refresh && (!observed || (oldErr == nil && old == rec)) {
 		return nil
 	}
+	return writeContext(home, path, rec, time.Now())
+}
+
+// MarkCodexTurn records when the conversation's turn ended, or clears it with 0 when a new turn starts. A record
+// that does not exist yet is left alone, since the tab has no sample to show idle time against.
+func MarkCodexTurn(home, tabID, sessionID string, endedAt int64) error {
+	if !tabIDPattern.MatchString(tabID) || !sessionIDPattern.MatchString(sessionID) {
+		return nil
+	}
+	path := codexContextPath(home, tabID, sessionID)
+	rec, err := readContext(path)
+	if err != nil || rec.TurnEndedAt == endedAt {
+		return nil
+	}
+	rec.TurnEndedAt = endedAt
 	return writeContext(home, path, rec, time.Now())
 }
 

@@ -65,7 +65,7 @@ import { coldAssumed, coldWarningShown, continueCold } from '../coldTabs'
 import { spanText } from '../elapsed'
 import { tabKindOf, type TabContext } from '../tabKinds'
 import { tabGlow } from '../tabGlow'
-import { joinVendor, liveGroupsOf, openJoin } from '../workgroups'
+import { isWorkgroupMember, joinVendor, liveGroupsOf, openJoin } from '../workgroups'
 import type { UsageWindow, WorkgroupInfo } from '../../../preload/types'
 import type { DropZone, EdgeZone } from '../layoutTree'
 import { currentTabDrag, startTabDrag } from '../tabDrag'
@@ -492,14 +492,11 @@ function closeReminderParts(reminder: CloseReminder): NamePart[] {
       { text: '. Close the task when you are ready.' }
     ]
   }
-  const warmth = reminder.known
-    ? `. Its cache stays warm for ${reminder.minutes} more min, so closing the task now costs little.`
-    : `. Lemongrass couldn't read its cache lifetime and assumes 5 min, so it may stay warm for about ${reminder.minutes} more min. Closing the task now likely costs little.`
   return [
     { text: 'This tab' },
     { text: ' finished every Plans item of ' },
     { text: reminder.task, mark: true },
-    { text: warmth }
+    { text: '. Closing the task now is still cheap.' }
   ]
 }
 
@@ -512,36 +509,41 @@ function idleReminderParts(reminder: IdleTaskReminder): NamePart[] {
       { text: '. The task is waiting for your approval.' }
     ]
   }
-  const warmth =
+  const cost =
     reminder.tokens !== null
       ? ` Its context is ${tokenCount(reminder.tokens)} tokens, so the next prompt could be costly.`
-      : reminder.warmMinutes === null
-        ? ''
-        : ` Its cache stays warm for ${reminder.warmMinutes} more min.`
+      : ''
   return [
     { text: 'This tab stopped working on ' },
     task,
-    { text: ` ${spanText(reminder.idleMs)} ago, but the task is not finished.${warmth}` }
+    { text: ` ${spanText(reminder.idleMs)} ago, but the task is not finished.${cost}` }
   ]
 }
 
-// The soft counterpart of the cold warning, for a lifetime lemongrass only assumed: it says so,
-// holds nothing, and a dismiss lasts until the tab's next response.
+// The soft counterpart of the cold warning, for a lifetime lemongrass only assumed: the same idle
+// heads up, holding nothing, and a dismiss lasts until the tab's next response.
 const assumedCold = computed(() => {
   const tab = activeTab.value
   if (tab?.kind !== 'shell' || !coldAssumed(tab.id)) return null
   const context = contextStore.tabs[tab.id]
   if (!context) return null
-  return {
-    tabId: tab.id,
-    task: taskOfTab(props.project.path, tab.id),
-    parts: [
-      { text: 'This tab' },
-      {
-        text: ` may have a cold cache. Lemongrass couldn't read its cache lifetime and assumes 5 min, and its last response was ${spanText(ageNow.value - context.seen_at * 1000)} ago. If the cache did expire, the next prompt resends about ${tokenCount(context.used_tokens)} tokens of context at full price.`
-      }
-    ] as NamePart[]
+  const task = taskOfTab(props.project.path, tab.id)
+  const parts: NamePart[] = [
+    { text: 'This tab' },
+    {
+      text: ` has been idle for ${spanText(ageNow.value - context.seen_at * 1000)}. Picking it up now may cost more than usual.`
+    }
+  ]
+  if (task) {
+    // Mirrors openFreshTabOnTask, which keeps a workgroup member's shell open.
+    const replaces = !isWorkgroupMember(props.project.id, tab.id)
+    parts.push(
+      { text: ' A new tab on ' },
+      { text: task, mark: true },
+      { text: replaces ? ' starts cheaper and replaces this one.' : ' starts cheaper.' }
+    )
   }
+  return { tabId: tab.id, task, parts }
 })
 
 function closeTask(reminder: CloseReminder): void {
@@ -776,6 +778,7 @@ onBeforeUnmount(() => {
         v-if="activeTab?.kind === 'shell' && coldWarningShown(activeTab.id)"
         :key="activeTab.id"
         :tab-id="activeTab.id"
+        :pane-id="leaf.id"
         :project="project"
       />
 
@@ -800,7 +803,7 @@ onBeforeUnmount(() => {
                 variant="ghost"
                 @click="openFreshTabOnTask(project, assumedCold.tabId, assumedCold.task)"
               >
-                Fresh tab on {{ assumedCold.task }}
+                New tab
               </AppButton>
               <AppIconButton
                 icon="close"

@@ -6,6 +6,7 @@ package hook
 import (
 	"encoding/json"
 	"os"
+	"time"
 
 	"github.com/faizalv/lemongrass/internal/agentusage"
 	"github.com/faizalv/lemongrass/internal/session"
@@ -74,4 +75,10 @@ func recordCodexContext(store *session.Store, event string, payload hookEvent) {
 	}
 	refresh := event == "SessionStart" || event == "UserPromptSubmit"
 	_ = agentusage.RecordCodexContext(home, payload.TabID, current, payload.TranscriptPath, payload.Model, refresh)
+	switch event {
+	case "UserPromptSubmit":
+		_ = agentusage.MarkCodexTurn(home, payload.TabID, current, 0)
+	case "Stop", "Interrupt":
+		_ = agentusage.MarkCodexTurn(home, payload.TabID, current, time.Now().Unix())
+	}
 }

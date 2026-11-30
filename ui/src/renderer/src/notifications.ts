@@ -142,7 +142,7 @@ export function sentenceOf(item: Notice): NamePart[] {
         [{ text: item.subject ?? 'its task', mark: true }],
         item.detail === 'idle'
           ? `${where}. Close the task when you are ready.`
-          : `${where}. Close the task while its cache is warm.`
+          : `${where}. Closing the task now is still cheap.`
       )
     case 'tab-large-idle':
       return line(tab, ` sat idle over a large context${where}. Its next prompt could be costly.`)

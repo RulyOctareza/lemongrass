@@ -12,6 +12,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/faizalv/lemongrass/internal/agentconf"
@@ -37,8 +39,8 @@ type turnLog struct {
 	Offset       int64  `json:"offset"`
 	HeadHash     string `json:"head_hash"`
 	BoundaryHash string `json:"boundary_hash"`
-	// LastMessage is the id of the latest Claude message counted, since Claude writes one message over several lines
-	// that repeat the same usage.
+	// LastMessage identifies the latest request counted, since Claude writes one message over several lines that
+	// repeat its usage and Codex can log the same usage twice: a Claude message id, or Codex's running token total.
 	LastMessage string `json:"last_message,omitempty"`
 	// Turns ends with the current turn, which may still be empty or growing.
 	Turns []Turn `json:"turns"`
@@ -49,7 +51,8 @@ func turnsPath(home, tabID string) string {
 	return filepath.Join(ContextDir(home), tabID+".turns.json")
 }
 
-// RecordTurns brings the tab's turn log up to date with its session log. Only Claude and Antigravity logs are read.
+// RecordTurns brings the tab's turn log up to date with its session log: a Claude transcript, an Antigravity
+// transcript or a Codex rollout.
 func RecordTurns(home, tabID, sessionID, vendor, logPath string) error {
 	if !tabIDPattern.MatchString(tabID) || !sessionIDPattern.MatchString(sessionID) || logPath == "" {
 		return nil
@@ -58,8 +61,14 @@ func RecordTurns(home, tabID, sessionID, vendor, logPath string) error {
 	switch vendor {
 	case "claude":
 		parse = claudeTurnLine
-	case "agy":
+	case agyVendor:
 		parse = agyTurnLine
+	case codexVendor:
+		name := filepath.Base(logPath)
+		if !strings.HasPrefix(name, "rollout-") || !strings.HasSuffix(name, "-"+sessionID+".jsonl") {
+			return nil
+		}
+		parse = codexTurnLine
 	default:
 		return nil
 	}
@@ -264,5 +273,54 @@ func agyTurnLine(l *turnLog, raw []byte) {
 		l.startTurn()
 	case step.Source == "MODEL" && step.Type == "PLANNER_RESPONSE":
 		l.addRequest(step.Input+step.CacheRead, step.CacheRead, step.CreatedAt)
+	}
+}
+
+type codexLogLine struct {
+	Timestamp string `json:"timestamp"`
+	Type      string `json:"type"`
+	Payload   struct {
+		Type            string `json:"type"`
+		TurnAttribution *struct {
+			Trigger string `json:"turn_trigger"`
+		} `json:"turn_attribution"`
+		Info *struct {
+			Total *struct {
+				Tokens int64 `json:"total_tokens"`
+			} `json:"total_token_usage"`
+			Last *struct {
+				Input  int64 `json:"input_tokens"`
+				Cached int64 `json:"cached_input_tokens"`
+			} `json:"last_token_usage"`
+		} `json:"info"`
+	} `json:"payload"`
+}
+
+// codexTurnLine reads one Codex rollout line. A turn starts when the human starts a task, and each token_count is
+// one response, whose input_tokens already includes its cached_input_tokens.
+func codexTurnLine(l *turnLog, raw []byte) {
+	if !bytes.Contains(raw, []byte(`"task_started"`)) && !bytes.Contains(raw, []byte(`"token_count"`)) {
+		return
+	}
+	var line codexLogLine
+	if json.Unmarshal(raw, &line) != nil || line.Type != "event_msg" {
+		return
+	}
+	switch line.Payload.Type {
+	case "task_started":
+		if a := line.Payload.TurnAttribution; a == nil || a.Trigger == "user" {
+			l.startTurn()
+		}
+	case "token_count":
+		info := line.Payload.Info
+		if info == nil || info.Total == nil || info.Last == nil {
+			return
+		}
+		total := strconv.FormatInt(info.Total.Tokens, 10)
+		if total == l.LastMessage {
+			return
+		}
+		l.LastMessage = total
+		l.addRequest(info.Last.Input, info.Last.Cached, line.Timestamp)
 	}
 }

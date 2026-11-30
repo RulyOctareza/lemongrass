@@ -33,6 +33,9 @@ type Context struct {
 	// CacheTTL is the prompt cache lifetime in seconds the session's latest cache write asked for, 0 when its
 	// transcript never showed one.
 	CacheTTL int64 `json:"cache_ttl,omitempty"`
+	// TurnEndedAt is when the tab's latest Codex turn ended, 0 while one runs. A Codex sample can come from mid-turn,
+	// so idle time is counted from this instead of SeenAt.
+	TurnEndedAt int64 `json:"turn_ended_at,omitempty"`
 }
 
 func ContextDir(home string) string {

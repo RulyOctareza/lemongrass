@@ -1134,8 +1134,10 @@ function openInNewShellWithAgent(
   focusShellAfterMount(tab.id)
 }
 
-// Opens a new tab of the same agent and account beside a shell, started on that shell's task from
+// Replaces a shell with a new tab of the same agent and account, started on that shell's task from
 // its files, for when the shell's own context has gone cold and would cost its whole size to resume.
+// A workgroup member's shell stays open beside the new tab, since closing it would take the member
+// out of its group and the new tab would not join in its place.
 export function openFreshTabOnTask(project: ProjectRef, shellTabId: string, slug: string): void {
   const root = workspaces[project.id].layout.root
   const leaf = tree.findLeaf(root, tree.findLeafByTab(root, shellTabId)?.id ?? null)
@@ -1153,6 +1155,7 @@ export function openFreshTabOnTask(project: ProjectRef, shellTabId: string, slug
   )
   const index = leaf.tabs.indexOf(source) + 1
   commit(project, tree.addTab(root, leaf.id, tab, index), leaf.id)
+  if (!isWorkgroupMember(project.id, shellTabId)) closeTab(project, leaf.id, shellTabId)
   focusShellAfterMount(tab.id)
 }
 

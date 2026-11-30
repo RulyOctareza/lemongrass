@@ -10,9 +10,9 @@ import (
 	"github.com/faizalv/lemongrass/internal/session"
 )
 
-// Claude and Antigravity have written a turn's last request to their session log by the time Stop fires.
+// Every vendor has written a turn's last request to its session log by the time Stop fires.
 func recordTurns(store *session.Store, event string, payload hookEvent) {
-	if event != "Stop" || (payload.Vendor != "claude" && payload.Vendor != "agy") || payload.TabID == "" || payload.SessionID == "" {
+	if event != "Stop" || (payload.Vendor != "claude" && payload.Vendor != "agy" && payload.Vendor != "codex") || payload.TabID == "" || payload.SessionID == "" {
 		return
 	}
 	current, err := store.SessionForTab(payload.TabID)

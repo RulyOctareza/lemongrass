@@ -155,3 +155,73 @@ func TestMergeTurnsKeepsTheCurrentSessionAndTheLastTen(t *testing.T) {
 		t.Fatalf("turn log read as a context record: %+v %v", contexts, err)
 	}
 }
+
+func codexTurnStart(trigger string) string {
+	return fmt.Sprintf(`{"timestamp":"2026-11-30T10:00:00Z","type":"event_msg","payload":{"type":"task_started","turn_attribution":{"turn_trigger":%q}}}`+"\n", trigger)
+}
+
+func codexUsage(at string, total, input, cached int64) string {
+	return fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":%d},"last_token_usage":{"input_tokens":%d,"cached_input_tokens":%d},"model_context_window":475000}}}`+"\n", at, total, input, cached)
+}
+
+func TestRecordTurnsCodex(t *testing.T) {
+	home := t.TempDir()
+	logPath := filepath.Join(t.TempDir(), "rollout-2026-11-30-s1.jsonl")
+	appendLog(t, logPath,
+		codexTurnStart("user"),
+		codexUsage("2026-11-30T10:00:05Z", 100, 100, 0),
+		codexUsage("2026-11-30T10:00:05Z", 100, 100, 0), // the same usage logged again
+		codexTurnStart("agent"),                         // not a human prompt, so it stays in this turn
+		codexUsage("2026-11-30T10:00:09Z", 300, 200, 150),
+		codexTurnStart("user"),
+		codexUsage("2026-11-30T11:10:00Z", 900, 600, 597),
+	)
+	if err := RecordTurns(home, "tab-1", "s1", "codex", logPath); err != nil {
+		t.Fatal(err)
+	}
+	got := MergeTurns(home, map[string]string{"tab-1": "s1"})["tab-1"]
+	want := []Turn{{EndedAt: 1796032809, Input: 300, CacheRead: 150}, {EndedAt: 1796037000, Input: 600, CacheRead: 597}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("turns = %+v, want %+v", got, want)
+	}
+	// A rollout named for another conversation is never read.
+	if err := RecordTurns(t.TempDir(), "tab-1", "s2", "codex", logPath); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMarkCodexTurnSurvivesNewSamples(t *testing.T) {
+	home := t.TempDir()
+	rollout := filepath.Join(home, "rollout-1-session-a.jsonl")
+	writeCodexContextRollout(t, rollout, codexContextEvent(1000, 475_000))
+	if err := RecordCodexContext(home, "tab-1", "session-a", rollout, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := MarkCodexTurn(home, "tab-1", "session-a", 1234); err != nil {
+		t.Fatal(err)
+	}
+	writeCodexContextRollout(t, rollout, codexContextEvent(2000, 475_000))
+	if err := RecordCodexContext(home, "tab-1", "session-a", rollout, "", false); err != nil {
+		t.Fatal(err)
+	}
+	tabs := map[string]Context{}
+	MergeCodexContexts(home, tabs, map[string]string{"tab-1": "session-a"})
+	if tabs["tab-1"].UsedTokens != 2000 || tabs["tab-1"].TurnEndedAt != 1234 {
+		t.Fatalf("after a new sample: %+v", tabs["tab-1"])
+	}
+	if err := MarkCodexTurn(home, "tab-1", "session-a", 0); err != nil {
+		t.Fatal(err)
+	}
+	MergeCodexContexts(home, tabs, map[string]string{"tab-1": "session-a"})
+	if tabs["tab-1"].TurnEndedAt != 0 {
+		t.Fatalf("a new turn kept the old end: %+v", tabs["tab-1"])
+	}
+	if err := MarkCodexTurn(home, "tab-1", "session-b", 99); err != nil {
+		t.Fatal(err)
+	}
+	tabs = map[string]Context{}
+	MergeCodexContexts(home, tabs, map[string]string{"tab-1": "session-b"})
+	if len(tabs) != 0 {
+		t.Fatalf("a conversation without a record got one: %+v", tabs)
+	}
+}
