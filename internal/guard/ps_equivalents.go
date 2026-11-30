@@ -5,6 +5,14 @@ package guard
 
 import "strings"
 
+// psWriteEquivalents are the cmdlets of psWriteCmdlets whose writes psEquivalents records as a POSIX call or a write
+// redirect; writeArgIndexes leaves the write evidence to that record. Keep it in step with the switch below.
+var psWriteEquivalents = map[string]bool{
+	"remove-item": true, "copy-item": true, "move-item": true, "rename-item": true, "set-content": true,
+	"add-content": true, "out-file": true, "tee-object": true, "export-csv": true, "export-clixml": true,
+	"clear-content": true, "new-item": true,
+}
+
 // psEquivalents returns the POSIX calls and redirects a bound file-core cmdlet amounts to, so the deletion scope,
 // secret path, write path and download checks judge it as they judge bash. fromPipeline marks a cmdlet taking its
 // paths from the pipeline when none is bound; its equivalents are Indirect, as ls | xargs rm is. A registry path

@@ -22,7 +22,7 @@ Any other file or folder the work needs sits beside them. When you are pointed a
 
 `biblio/books/` holds settled knowledge: design decisions, domain facts and the reasons behind the code. A book is a folder and a chapter is a file inside it. `books/toc.md` lists every book with its tags, and you find a chapter through those tags and the book and chapter names; there is no other index. A chapter is a snapshot of settled facts, never a workspace.
 
-`biblio/toolbox/` holds working files that other work uses again, such as scripts, queries and runbooks. Each item is a folder with one line in `toolbox/inventory.md`, which you check before writing such a file yourself. Only `lgrass toolbox` changes it.
+`biblio/toolbox/` holds working files that other work uses again, such as scripts, queries and runbooks. Each item is a folder whose `about.md` describes it in its first line, and `lgrass toolbox list` prints those lines, which you check before writing such a file yourself. You make, change and remove items with your normal tools, and the hooks hold the toolbox to 40 items.
 
 ## In flight and archived
 

@@ -226,6 +226,7 @@ func literalTarget(target string) bool {
 func protectedReason(p, root string) string {
 	scratchpad := filepath.Join(root, "biblio", "scratchpad")
 	archive := filepath.Join(scratchpad, "archive")
+	toolbox := filepath.Join(root, "biblio", "toolbox")
 	switch {
 	case withinOrEqual(p, filepath.Join(root, ".git")):
 		return "is in .git, which is protected."
@@ -235,8 +236,13 @@ func protectedReason(p, root string) string {
 		return "is biblio/scratchpad itself, which is protected. Remove a task folder inside it instead."
 	case strictlyWithin(p, scratchpad):
 		return ""
+	case p == toolbox:
+		return "is biblio/toolbox itself, which is protected. Remove an item inside it instead."
+	case strictlyWithin(p, toolbox):
+		// Toolbox items are agents' working files, made and removed like scratchpad tasks; toolbox-limit holds the count.
+		return ""
 	case withinOrEqual(p, filepath.Join(root, "biblio")):
-		return "is in biblio, which is protected. Only biblio/scratchpad outside its archive can be removed."
+		return "is in biblio, which is protected. Only biblio/scratchpad outside its archive and items in biblio/toolbox can be removed."
 	}
 	return ""
 }

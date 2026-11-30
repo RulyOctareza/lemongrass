@@ -172,7 +172,7 @@ func TestAgyCloseAndAskGates(t *testing.T) {
 		args := map[string]string{"CommandLine": "git commit -m wip", "Action": "send_input", "Input": "git commit -m wip"}
 		p := agyCapture(t, kind, root, args)
 		v := verdictFor(t, p, "git commit -m wip")
-		if msg := dangerMessageWith(client.SocketPath, p, v); !strings.Contains(msg, "sent the user a request") {
+		if msg := dangerMessageWith(client.SocketPath, p, v); !strings.Contains(msg, "sent the user ask") {
 			t.Fatalf("ask = %s", msg)
 		}
 	}

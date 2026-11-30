@@ -22,6 +22,10 @@ type shellCall struct {
 	ArgDynamic []bool
 	// Indirect marks a call whose arguments or working directory come from xargs, find -exec or env --chdir at run time.
 	Indirect bool
+	// Wraps marks a wrapper such as timeout or env whose wrapped command is recorded as its own call; Args from
+	// InnerFrom on belong to that call and are path-checked there, not here.
+	Wraps     bool
+	InnerFrom int
 }
 
 type shellRedirect struct {
@@ -145,6 +149,8 @@ func (s *shellScript) addCall(name string, dynamic bool, args []string, argDynam
 		if inner := unwrapArgs(wrapper, args); len(inner) > 0 {
 			innerIndirect := indirect || base == "xargs" || (base == "env" && changesDirectory(args))
 			offset := len(args) - len(inner)
+			s.Calls[len(s.Calls)-1].Wraps = true
+			s.Calls[len(s.Calls)-1].InnerFrom = offset
 			return s.addCall(inner[0], false, inner[1:], sliceFlags(argDynamic, offset+1, len(args)), innerIndirect, depth+1)
 		}
 		return nil

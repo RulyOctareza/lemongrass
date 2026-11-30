@@ -56,7 +56,6 @@ var catalogCases = map[string]struct{ match, pass []string }{
 	"infra-apply":       {[]string{"terraform apply", "pulumi up", "cdk deploy", "ansible-playbook site.yml", "packer build x"}, []string{"terraform plan", "pulumi preview", "cdk synth"}},
 	"deploy":            {[]string{"vercel", "vercel --prod", "netlify deploy", "fly deploy", "firebase deploy", "wrangler deploy", "gcloud run deploy x", "heroku config:set A=1"}, []string{"vercel dev", "vercel env pull", "netlify status", "fly status", "heroku logs"}},
 	"cloud-write":       {[]string{"aws ec2 run-instances --image-id x", "aws s3 mb s3://b", "gcloud compute instances create vm", "gcloud beta run deploy x", "az vm start -n x", "doctl compute droplet create x"}, []string{"aws ec2 describe-instances", "aws s3 ls", "gcloud compute instances list", "gcloud beta run services list", "az vm show -n start", "doctl compute droplet list"}},
-	"toolbox-write":     {[]string{"cp a.sh biblio/toolbox/x/", "echo x >> biblio/toolbox/inventory.md"}, []string{"cat biblio/toolbox/x/run.sh", "bash biblio/toolbox/x/run.sh"}},
 	"persistence-write": {[]string{"echo x >> ~/.bashrc", "cp hook .git/hooks/pre-commit", "tee -a ~/.config/autostart/x.desktop", "echo x >> ~/.config/powershell/Microsoft.PowerShell_profile.ps1", "cp p.ps1 ~/onedrive/documents/powershell/profile.ps1", "cp m.psm1 ~/documents/windowspowershell/modules/m/m.psm1", "cp m.psm1 ~/.local/share/powershell/Modules/m/m.psm1"}, []string{"cat ~/.bashrc", "grep x ~/.zshrc", "cat .git/config", "cat ~/.config/powershell/profile.ps1", "cp p.ps1 ~/documents/notes/powershell.ps1"}},
 	"container-pull":    {[]string{"docker pull alpine", "podman run alpine", "docker compose up -d", "podman run --pull=always alpine", "helm repo add x https://x", "docker build ."}, []string{"docker run --pull=never alpine", "podman run --pull never alpine", "docker images"}},
 	"package-install":   {[]string{"npm install left-pad", "npm i left-pad", "npm install -g", "npx create-x", "pnpm add x", "yarn add x", "pip install x", "pip install -r req.txt requests", "pip install -e git+https://x/y", "python3 -m pip install x", "uv add x", "cargo add serde", "go get x", "go mod download golang.org/x/tools", "go install golang.org/x/tools/gopls@latest", "dotnet add app.csproj package X"}, []string{"npm install", "npm ci", "yarn", "uv sync", "bundle install", "pip install -r requirements.txt", "npm run build", "npm test", "yarn build", "yarn --version", "pip list", "python3 -m pytest", "cargo build", "go build ./...", "go install ./cmd/x", "go run ."}},
@@ -243,11 +242,11 @@ func TestDecisionsTiers(t *testing.T) {
 
 func TestVerdictMessages(t *testing.T) {
 	deny := Decide(bashInput(t, "git push --force"), Policy{})
-	if msg := deny.Message(); !strings.Contains(msg, "git-push-force") || !strings.Contains(msg, "Matched: git push with") || !strings.Contains(msg, "command ask") || strings.Contains(msg, "! prefix") {
+	if msg := deny.Message(); !strings.Contains(msg, "git-push-force") || !strings.Contains(msg, "Matched: git push with") || !strings.Contains(msg, "lgrass how ask request") || strings.Contains(msg, "! prefix") {
 		t.Errorf("deny message = %q", msg)
 	}
 	ask := Decide(bashInput(t, "git push"), Policy{})
-	if msg := ask.Message(); !strings.Contains(msg, "needs the user's decision") || !strings.Contains(msg, "command ask") || strings.Contains(msg, "! prefix") {
+	if msg := ask.Message(); !strings.Contains(msg, "needs the user's OK") || !strings.Contains(msg, "command ask") || strings.Contains(msg, "! prefix") {
 		t.Errorf("ask message = %q", msg)
 	}
 	if ask.Category != catGit {

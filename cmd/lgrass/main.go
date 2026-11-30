@@ -114,13 +114,8 @@ COMMANDS
                                      to biblio and is followed back across moves such as archiving
   biblio show <rev> <path>          Prints a file as it was at a change id from biblio log, using the path it had then
 
-  toolbox add <slug> --about "<sentence>" [--tags a,b] <file>...
-                                    Puts reusable files, such as scripts and queries, into biblio/toolbox/<slug>/
-                                     with one inventory line; refused once the toolbox holds 40 items
-  toolbox update <slug> [--about ..] [--tags ..] [--drop <file>]... [<file>...]
-                                    Replaces or drops an item's files, or changes its sentence or tags
-  toolbox remove <slug>             Deletes an item and its inventory line
-  toolbox list                      Prints the inventory: each item's slug, tags and sentence
+  toolbox list                      Lists the items in biblio/toolbox/: each folder's slug with the first line of
+                                     its about.md, and the count against the limit of 40
 
   ask <path-to-ask.yaml>            Asks the human for a db channel, a rester channel or a command run, from a YAML file
                                      with type and its fields (lgrass how ask request explains it); waits up to 30 minutes and prints

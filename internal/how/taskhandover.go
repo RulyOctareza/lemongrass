@@ -30,7 +30,7 @@ func taskHandover(root string, args []string) (string, error) {
 	}
 
 	// The format is the same fragment `lgrass how write handover` prints, with the task's slug filled in.
-	format := strings.ReplaceAll(fragment("write/handover.md", nil), "<slug>", slug)
+	format := strings.ReplaceAll(fragment("write/handover.md", nil), "<slug>", slug) + "\n\n" + fragment("write/tags.md", nil)
 	var b strings.Builder
 	if handover := findHandover(root, slug); handover != "" {
 		vars["handover"] = handover

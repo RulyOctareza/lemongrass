@@ -34,8 +34,10 @@ type Verdict struct {
 }
 
 // A guarded command reaches the human as a command ask, which runs it in a terminal on the decision card, so a refusal points there and never at typing the command into the prompt.
-const commandAskLine = " If it is truly needed, file a command ask so the user can run it: run lgrass how ask request."
+const commandAskLine = " If the work needs it, ask the user to run it: lgrass how ask request."
 
+// Message opens with the rule and what matched, then the one action to take, so a model reads the way forward before
+// anything else and does not work around the refusal.
 func (v Verdict) Message() string {
 	detail := ""
 	if v.Detail != "" {
@@ -46,12 +48,12 @@ func (v Verdict) Message() string {
 		if v.RuleID == "find-delete" {
 			subject = "find -delete"
 		}
-		return "lgrass: " + subject + " blocked (rule " + v.RuleID + ")." + detail + commandAskLine
+		return "lgrass: " + subject + " blocked by rule " + v.RuleID + "." + detail + commandAskLine
 	}
 	if v.Mode == ModeAsk {
-		return "lgrass: rule " + v.RuleID + " (" + v.Description + ") needs the user's decision." + detail + " A shell command goes to the user as a command ask: run lgrass how ask request. For anything else, tell the user what you need and why."
+		return "lgrass: rule " + v.RuleID + " (" + v.Description + ") needs the user's OK." + detail + " For a shell command, file a command ask: lgrass how ask request. For anything else, tell the user what you need and why."
 	}
-	return "lgrass: this call is blocked by rule " + v.RuleID + " (" + v.Description + ")." + detail + " It is not allowed in a lemongrass session, whatever the permission mode." + commandAskLine
+	return "lgrass: blocked by rule " + v.RuleID + " (" + v.Description + ")." + detail + " No permission mode allows it." + commandAskLine
 }
 
 var secretComponents = map[string]bool{".ssh": true, ".aws": true, ".gnupg": true, ".kube": true, ".lemongrass": true, ".netrc": true}
@@ -155,7 +157,8 @@ func (c checker) scriptVerdicts(script shellScript) []Verdict {
 	found := append([]Verdict(nil), script.Refusals...)
 	env := matchEnv{Home: c.in.Home, Cwd: c.in.Cwd, ProjectRoot: c.in.ProjectRoot}
 	dirs, scopeReason := c.deletionDirs(script)
-	for i, call := range script.Calls {
+	var boxTargets []toolboxTarget
+	for _, call := range script.Calls {
 		if call.Dynamic {
 			found = append(found, ruleVerdict("dynamic-command", ""))
 			continue
@@ -179,8 +182,15 @@ func (c checker) scriptVerdicts(script shellScript) []Verdict {
 			found = append(found, Verdict{RuleID: "custom-binary", Description: "a binary the user blocked", Mode: ModeDeny})
 		}
 		found = append(found, c.pathChecks(call.Path, false)...)
-		found = append(found, c.callPathVerdicts(call, readArgIndexes(script, i))...)
+		found = append(found, c.callPathVerdicts(call)...)
+		boxTargets = append(boxTargets, c.callToolboxTargets(call)...)
 	}
+	for _, redirect := range script.Redirects {
+		if redirect.Write {
+			boxTargets = append(boxTargets, c.fileTargets(redirect.Path)...)
+		}
+	}
+	found = append(found, c.toolboxVerdicts(boxTargets)...)
 	found = append(found, c.redirectVerdicts(script)...)
 	found = append(found, downloadExecVerdicts(script)...)
 	found = append(found, c.interpreterVerdicts(script)...)
@@ -189,73 +199,115 @@ func (c checker) scriptVerdicts(script shellScript) []Verdict {
 
 func (c checker) toolPaths() *Verdict {
 	var found []Verdict
+	var boxTargets []toolboxTarget
 	for _, p := range c.in.Paths {
 		for _, candidate := range c.pathCandidates(p) {
 			found = append(found, c.pathChecks(candidate, c.in.Writes)...)
 		}
+		if c.in.Writes {
+			boxTargets = append(boxTargets, c.fileTargets(p)...)
+		}
 	}
+	found = append(found, c.toolboxVerdicts(boxTargets)...)
 	return c.pick(found)
 }
 
-// callPathVerdicts checks every argument of a call as a path. reads names the arguments the call only reads, which
-// toolbox-write skips so a toolbox item can be run or copied out while any write into the toolbox is still refused.
-func (c checker) callPathVerdicts(call shellCall, reads map[int]bool) []Verdict {
+// callPathVerdicts checks every argument of a call as a path. A wrapper's wrapped command is its own call and is
+// checked there.
+func (c checker) callPathVerdicts(call shellCall) []Verdict {
 	var found []Verdict
 	exempt := patternArgIndexes(call)
 	guardApplies := !readOnlyCall(call)
 	for i, arg := range call.Args {
-		if exempt[i] {
+		if exempt[i] || (call.Wraps && i >= call.InnerFrom) {
 			continue
 		}
 		for _, candidate := range c.pathCandidates(arg) {
-			for _, verdict := range c.pathChecks(candidate, guardApplies) {
-				if reads[i] && verdict.RuleID == toolboxWriteRule {
-					continue
-				}
-				found = append(found, verdict)
-			}
+			found = append(found, c.pathChecks(candidate, guardApplies)...)
 		}
 	}
 	return found
 }
 
-const toolboxWriteRule = "toolbox-write"
-
 // copyTools take their sources before a destination, which is the last positional argument unless a target directory
-// flag names it.
-var copyTools = map[string]bool{"cp": true, "install": true, "rsync": true, "scp": true}
+// flag names it. ln and mv take the same shape, the link or the moved path being the destination.
+var copyTools = map[string]bool{"cp": true, "install": true, "rsync": true, "scp": true, "ln": true, "mv": true}
 
 var copyTargetFlags = map[string]bool{"-t": true, "--target-directory": true}
 
-// readArgIndexes lists the arguments call at reads without writing: the script file an interpreter runs, and the
-// sources a copy tool reads from.
-func readArgIndexes(script shellScript, at int) map[int]bool {
-	call := script.Calls[at]
-	reads := map[int]bool{}
-	for _, program := range script.Programs {
-		// A program is recorded right after the call that runs it, so At counts that call as preceding it.
-		if program.At != at+1 || program.File == "" {
-			continue
+// wholeWriters write, create or remove every path they are given.
+var wholeWriters = map[string]bool{
+	"rm": true, "rmdir": true, "mkdir": true, "touch": true, "tee": true, "chmod": true, "chown": true,
+	"chgrp": true, "truncate": true, "unlink": true, "shred": true,
+}
+
+// findWriteActions make find write or delete what it walks; an -exec of anything but a read-only command counts too.
+var findWriteActions = map[string]bool{"-delete": true, "-fprint": true, "-fprint0": true, "-fprintf": true, "-fls": true}
+
+// writeArgIndexes lists the arguments call writes. It is a list of known writers, not of known readers: the toolbox
+// check acts only on evidence of a write, and a call it does not know passes. A PowerShell cmdlet whose write
+// psEquivalents records as a POSIX call or redirect leaves the evidence to that record, so its source and content
+// arguments stay reads.
+func writeArgIndexes(call shellCall) map[int]bool {
+	writes := map[int]bool{}
+	all := func() map[int]bool {
+		for i := range call.Args {
+			writes[i] = true
 		}
+		return writes
+	}
+	switch {
+	case wholeWriters[call.Name], call.Name == "sed" && !readOnlyCall(call):
+		return all()
+	case psWriteCmdlets[call.Name] && !psWriteEquivalents[call.Name]:
+		return all()
+	case call.Name == "dd":
 		for i, arg := range call.Args {
-			if arg == program.File {
-				reads[i] = true
+			if strings.HasPrefix(arg, "of=") {
+				writes[i] = true
 			}
 		}
+		return writes
+	case call.Name == "find":
+		for i, arg := range call.Args {
+			if findWriteActions[arg] {
+				return all()
+			}
+			if (arg == "-exec" || arg == "-execdir" || arg == "-ok" || arg == "-okdir") && i+1 < len(call.Args) &&
+				!readOnlyCommands[commandBase(call.Args[i+1])] {
+				return all()
+			}
+		}
+		return writes
+	case !copyTools[call.Name]:
+		return writes
 	}
-	if !copyTools[call.Name] {
-		return reads
+	sources, dest := copyOperands(call)
+	if call.Name == "mv" {
+		for _, i := range sources {
+			writes[i] = true
+		}
 	}
+	if dest >= 0 {
+		writes[dest] = true
+	}
+	return writes
+}
+
+// copyOperands splits a copyTools call into its source arguments and its destination, -1 when it has none.
+func copyOperands(call shellCall) (sources []int, dest int) {
+	dest = -1
 	var positional []int
-	targetFlag := false
 	for i := 0; i < len(call.Args); i++ {
 		arg := call.Args[i]
 		switch {
 		case copyTargetFlags[arg]:
-			targetFlag = true
+			if i+1 < len(call.Args) {
+				dest = i + 1
+			}
 			i++
 		case strings.HasPrefix(arg, "--target-directory="), strings.HasPrefix(arg, "-t") && len(arg) > 2 && !strings.HasPrefix(arg, "--"):
-			targetFlag = true
+			dest = i
 		case arg == "--":
 			for j := i + 1; j < len(call.Args); j++ {
 				positional = append(positional, j)
@@ -266,14 +318,13 @@ func readArgIndexes(script shellScript, at int) map[int]bool {
 			positional = append(positional, i)
 		}
 	}
-	sources := positional
-	if !targetFlag && len(positional) > 0 {
-		sources = positional[:len(positional)-1]
+	if dest >= 0 {
+		return positional, dest
 	}
-	for _, i := range sources {
-		reads[i] = true
+	if len(positional) < 2 {
+		return positional, -1
 	}
-	return reads
+	return positional[:len(positional)-1], positional[len(positional)-1]
 }
 
 func (c checker) redirectVerdicts(script shellScript) []Verdict {

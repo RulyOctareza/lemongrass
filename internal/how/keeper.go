@@ -237,10 +237,10 @@ func clip(s string) string {
 	return s
 }
 
-var toolboxInventoryLine = regexp.MustCompile(`^(\S+) \[[^\]]*\] .+$`)
+var toolboxAboutLine = regexp.MustCompile(`^\[[^\]]*\] \S.*$`)
 
-// sweepToolbox matches biblio/toolbox/'s folders against inventory.md. The hooks refuse a model's direct write there,
-// so each finding names the `lgrass toolbox` command that fixes it, or leaves the fix to the human.
+// sweepToolbox checks that biblio/toolbox/ holds only item folders, each describing itself in the first line of its
+// about.md, which is what lgrass toolbox list prints. An agent can fix every finding itself.
 func sweepToolbox(biblio string) []string {
 	dir := filepath.Join(biblio, "toolbox")
 	entries, err := os.ReadDir(dir)
@@ -248,35 +248,23 @@ func sweepToolbox(biblio string) []string {
 		return nil
 	}
 	var out []string
-	folders := map[string]bool{}
 	for _, e := range entries {
+		name := e.Name()
 		switch {
-		case e.IsDir():
-			folders[e.Name()] = true
-		case e.Name() != "inventory.md":
-			out = append(out, fmt.Sprintf("biblio/toolbox/%s is a loose file outside any item: ask the human to move or delete it, since only `lgrass toolbox` writes there.", e.Name()))
-		}
-	}
-	data, _ := os.ReadFile(filepath.Join(dir, "inventory.md"))
-	listed := map[string]bool{}
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		m := toolboxInventoryLine.FindStringSubmatch(line)
-		if m == nil {
-			out = append(out, fmt.Sprintf("biblio/toolbox/inventory.md line %q is not `<slug> [tags] <sentence>`: ask the human to fix it.", line))
-			continue
-		}
-		listed[m[1]] = true
-		if !folders[m[1]] {
-			out = append(out, fmt.Sprintf("toolbox item %s is listed but has no folder: drop the line with `lgrass toolbox remove %s`.", m[1], m[1]))
-		}
-	}
-	for name := range folders {
-		if !listed[name] {
-			out = append(out, fmt.Sprintf("biblio/toolbox/%s has no inventory line: ask the human whether to keep it, since `lgrass toolbox add` refuses an existing folder.", name))
+		case !e.IsDir() && name == "inventory.md":
+			out = append(out, "biblio/toolbox/inventory.md is the old inventory: move each line into its item's about.md as `[tags] <sentence>`, then delete it.")
+		case !e.IsDir():
+			out = append(out, fmt.Sprintf("biblio/toolbox/%s is a loose file outside any item: move it into an item folder or delete it.", name))
+		default:
+			data, err := os.ReadFile(filepath.Join(dir, name, "about.md"))
+			if err != nil {
+				out = append(out, fmt.Sprintf("biblio/toolbox/%s has no about.md: write one whose first line is `[tag,tag] One sentence on what the item is for.`", name))
+				continue
+			}
+			first, _, _ := strings.Cut(string(data), "\n")
+			if !toolboxAboutLine.MatchString(strings.TrimSpace(first)) {
+				out = append(out, fmt.Sprintf("biblio/toolbox/%s/about.md starts with %q, not `[tag,tag] <sentence>`: rewrite its first line.", name, strings.TrimSpace(first)))
+			}
 		}
 	}
 	sort.Strings(out)

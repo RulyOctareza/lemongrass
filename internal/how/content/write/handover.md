@@ -18,4 +18,4 @@ See `biblio/scratchpad/<slug>/activities.md`.
 
 Add a pointer to the matching `biblio/books/` chapter on the summary line if one exists.
 
-Its row in `biblio/handover/whiteboard.md` is `N. <slug> [tags] -> <slug>.md`, at its priority position with the rows below it renumbered. Tags follow the book tag rules, and `blocked` marks a handover stalled on a decision.
+Its row in `biblio/handover/whiteboard.md` is `N. <slug> [tags] -> <slug>.md`, at its priority position with the rows below it renumbered. Tags follow the tag rules below, and `blocked` marks a handover stalled on a decision.

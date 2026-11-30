@@ -109,7 +109,7 @@ func TestCodexAskModeShellFilesAnAsk(t *testing.T) {
 	verdict := verdictFor(t, payload, "git commit -m wip")
 
 	msg := dangerMessageWith(client.SocketPath, payload, verdict)
-	if !strings.Contains(msg, "sent the user a request") {
+	if !strings.Contains(msg, "sent the user ask") {
 		t.Fatalf("message = %q, want an ask filed", msg)
 	}
 	asks, err := client.ListAsks("pw")

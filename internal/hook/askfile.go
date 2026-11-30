@@ -37,8 +37,8 @@ func fileCommandAsk(socketPath string, payload hookEvent, verdict guard.Verdict,
 	if shell == vault.AskShellPowerShell {
 		shape = simplePowerShellCommand
 	}
-	if holds, simple := shape(command); !simple {
-		return askNotFiledMessage(verdict, holds)
+	if _, simple := shape(command); !simple {
+		return askNotFiledMessage(verdict)
 	}
 	client := &gatekeeper.Client{SocketPath: socketPath, Timeout: askFileTimeout}
 	ask, err := client.CreateAsk(gatekeeper.AskRequest{
@@ -76,25 +76,29 @@ func ruleLabel(verdict guard.Verdict) string {
 }
 
 // askUnknown closes every ask-mode denial: a model that drops the held command tends to answer from a stale stand-in
-// source instead, so the denial itself says the result is unknown until the human answers, and after a decline.
-const askUnknown = " Until the user answers, what this command would show is unknown, and it stays unknown if they decline: say so, and never state it from another source."
+// source instead, so the denial itself says the result is unknown until the human answers.
+const askUnknown = " Until the user answers, the command's result is unknown, so do not take it from another source."
 
+// The ask messages open with the rule and what matched, then the one action to take, so a model reads the way forward
+// before anything else.
 func askFiledMessage(verdict guard.Verdict, askID string) string {
-	msg := "lgrass: " + ruleLabel(verdict) + " needs the user's decision, so lemongrass sent the user a request to run this exact command, ask " + askID + ". Do not retry the call and do not file another ask for it. The user executes it or declines, and the answer arrives as a notification; read it then with lgrass ask show " + askID + "." + askUnknown
-	if verdict.Detail != "" {
-		msg += " " + verdict.Detail
-	}
-	return msg + " Run lgrass how ask request for how asks work."
+	return "lgrass: " + ruleLabel(verdict) + " needs the user's OK." + detailText(verdict) + " lemongrass sent the user ask " + askID +
+		" to run the command. Do not retry it or ask again; the answer arrives as a notification, read it with lgrass ask show " + askID +
+		". Until then the command's result is unknown, so do not take it from another source."
 }
 
-func askNotFiledMessage(verdict guard.Verdict, holds string) string {
-	msg := "lgrass: " + ruleLabel(verdict) + " needs the user's decision. lemongrass sends the user a request only for one simple command on its own, and this call holds " + holds + ", so no request was sent. Run the guarded command alone, as its own call with nothing chained around it: no request exists until you do, and it is filed then. Run the rest of the work as separate calls. When your work depends on the guarded command, never drop it and carry on." + askUnknown
-	if verdict.Detail != "" {
-		msg += " " + verdict.Detail
-	}
-	return msg + " Run lgrass how ask request for how asks work."
+func askNotFiledMessage(verdict guard.Verdict) string {
+	return "lgrass: " + ruleLabel(verdict) + " needs the user's OK." + detailText(verdict) +
+		" Run the guarded command again as its own call, with nothing chained, and lemongrass sends the user an ask for it; run the rest separately." + askUnknown
 }
 
 func askFailedMessage(verdict guard.Verdict, err error) string {
-	return "lgrass: " + ruleLabel(verdict) + " needs the user's decision, and sending the request failed (" + err.Error() + "). File it yourself with lgrass ask; run lgrass how ask request for how." + askUnknown
+	return "lgrass: " + ruleLabel(verdict) + " needs the user's OK, but sending the ask failed (" + err.Error() + "). File it with lgrass ask: lgrass how ask request." + askUnknown
+}
+
+func detailText(verdict guard.Verdict) string {
+	if verdict.Detail == "" {
+		return ""
+	}
+	return " " + verdict.Detail
 }

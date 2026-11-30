@@ -83,10 +83,11 @@ var domains = map[string]map[string]action{
 		"activities": {summary: "The dated log beside every task: `lgrass how write activities`", run: titled("Writing activities.md", "write/activities.md")},
 		"book":       {summary: "The books and their toc: a chapter, and starting, splitting, merging or renaming a book: `lgrass how write book`", run: bookManual},
 		"debug":      {summary: "The file of a fault being chased: `lgrass how write debug`", run: titled("Writing debug.md", "write/debug.md")},
-		"handover":   {summary: "A handover file and its whiteboard row: `lgrass how write handover`", run: titled("Writing a handover", "write/handover.md")},
+		"handover":   {summary: "A handover file and its whiteboard row: `lgrass how write handover`", run: titled("Writing a handover", "write/handover.md", "write/tags.md")},
 		"law":        {summary: "A law the human approved, and its summary line: `lgrass how write law`", run: static("write/law.md")},
 		"prd":        {summary: "The plan of something being built: `lgrass how write prd`", run: titled("Writing prd.md", "write/prd-path.md", "write/prd.md")},
 		"recon":      {summary: "The synthesis of an investigation: `lgrass how write recon`", run: titled("Writing recon.md", "write/recon.md")},
+		"tags":       {summary: "The tags on a toc line, a whiteboard row or a toolbox item: `lgrass how write tags`", run: titled("Writing tags", "write/tags.md")},
 	},
 	"work": {
 		"debug":      {summary: "Chase a fault to its root cause: `lgrass how work debug <slug>`", run: workDebug},
@@ -100,10 +101,10 @@ var domains = map[string]map[string]action{
 		"start": {summary: "Your role as a thinker in a workgroup: `lgrass how thinker start`", run: static("thinker/start.md")},
 	},
 	"toolbox": {
-		"add":    {summary: "Put a reusable script, query or runbook into the toolbox: `lgrass how toolbox add`", run: static("toolbox/add.md", "toolbox/about.md")},
+		"add":    {summary: "Put a reusable script, query or runbook into the toolbox: `lgrass how toolbox add`", run: static("toolbox/add.md", "write/tags.md", "toolbox/about.md")},
 		"list":   {summary: "Find and use what the toolbox holds: `lgrass how toolbox list`", run: static("toolbox/list.md", "toolbox/about.md")},
 		"remove": {summary: "Take an item out of the toolbox: `lgrass how toolbox remove`", run: static("toolbox/remove.md", "toolbox/about.md")},
-		"update": {summary: "Change an item's files, sentence or tags: `lgrass how toolbox update`", run: static("toolbox/update.md", "toolbox/about.md")},
+		"update": {summary: "Change an item's files or its about.md: `lgrass how toolbox update`", run: static("toolbox/update.md", "toolbox/about.md")},
 	},
 }
 
@@ -185,7 +186,13 @@ func bookManual(root string, args []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return text + "\n## Writing a chapter\n\n" + fragment("write/chapter-rules.md", nil) + "\n", nil
+	return text + "\n## Writing a chapter\n\n" + chapterRules(nil) + "\n", nil
+}
+
+// chapterRules is the chapter rules with the tag rules after them, which also serve whiteboard rows and toolbox items,
+// so they have one home.
+func chapterRules(vars map[string]string) string {
+	return fragment("write/chapter-rules.md", vars) + "\n\n" + fragment("write/tags.md", nil)
 }
 
 // titled serves a manual like static, under a heading, for a fragment that procedures also print without one.

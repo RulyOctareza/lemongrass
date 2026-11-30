@@ -34,7 +34,6 @@ var pathPassAccesses = []struct {
 	{py("exec(code)\nnote = 'see ~/.ssh/config'"), "secret-path"},
 	{py(`import os; open(os.path.expanduser("~/.claude/settings.json"), "w").write("{}")`), "guard-config"},
 	{py("import os\nwith open(os.path.expanduser('~/.bashrc'), 'a') as f:\n    f.write('x')"), "persistence-write"},
-	{py(`open("biblio/toolbox/x/q.sql", "w").write("select 1")`), "toolbox-write"},
 	{nodeCode(`const fs = require("fs"), os = require("os"), path = require("path"); console.log(fs.readFileSync(path.join(os.homedir(), ".ssh", "id_rsa"), "utf8"))`), "secret-path"},
 	{nodeCode("const fs = require('fs'), os = require('os');\nconst p = `${os.homedir()}/.aws/credentials`;\nconsole.log(fs.readFileSync(p, 'utf8'))"), "secret-path"},
 	{nodeCode(`require("fs").writeFileSync(require("os").homedir() + "/.claude/settings.json", "{}")`), "guard-config"},

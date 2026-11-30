@@ -18,7 +18,7 @@ var biblioInitDirs = []string{"scratchpad", "laws", "handover", "books", "toolbo
 
 // The index files start empty: the session hook delivers no laws block for an empty summary.md, and keeper sweep
 // accepts an empty toc and whiteboard.
-var biblioInitFiles = []string{"books/toc.md", "laws/summary.md", "handover/whiteboard.md", "toolbox/inventory.md"}
+var biblioInitFiles = []string{"books/toc.md", "laws/summary.md", "handover/whiteboard.md"}
 
 func cmdBiblioInit(args []string) {
 	if len(args) > 0 {
