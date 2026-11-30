@@ -227,8 +227,8 @@ async function onRemove(name: string): Promise<void> {
           </li>
         </ul>
         <p class="settings-text">
-          Weekly Gemini and third-party quota comes from Antigravity's statusline. When Antigravity
-          is idle, its last known figures are shown. Your own statusline command still runs.
+          Gemini and third-party quota comes from Antigravity's statusline. When Antigravity is
+          idle, its last known figures are shown. Your own statusline command still runs.
         </p>
       </section>
 

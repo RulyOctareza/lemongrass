@@ -101,7 +101,12 @@ func Collect(home, codexHome string, accounts []string, now time.Time) Report {
 		for _, bucket := range []struct {
 			label  string
 			window *Window
-		}{{"Gemini", agy.Gemini}, {"Third-party", agy.ThirdParty}} {
+		}{
+			{"5h", agy.GeminiFiveHour},
+			{"7d", agy.Gemini},
+			{"3p 5h", agy.ThirdPartyFiveHour},
+			{"3p 7d", agy.ThirdParty},
+		} {
 			if bucket.window != nil {
 				w := reportWindow(*bucket.window, now)
 				w.Label = bucket.label

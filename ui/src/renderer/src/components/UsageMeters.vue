@@ -11,13 +11,16 @@ const props = defineProps<{
   seenAt: number | undefined
   // Compact leaves the age out of the row; it stays in the hover title.
   compact?: boolean
+  // Optional tooltip override when the caller filters idle windows out of the compact strip.
+  tooltip?: string
 }>()
 
-const title = computed(() =>
-  props.windows && props.seenAt
+const title = computed(() => {
+  if (props.tooltip) return props.tooltip
+  return props.windows && props.seenAt
     ? [...props.windows.map((w) => resetText(w)), seenText(props.seenAt)].join('\n')
     : 'No usage reported yet. It appears after this account answers a prompt.'
-)
+})
 </script>
 
 <template>

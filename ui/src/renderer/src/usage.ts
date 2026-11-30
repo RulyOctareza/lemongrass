@@ -101,8 +101,20 @@ function relative(seconds: number): string {
   return `${Math.round(abs / 86400)} d`
 }
 
+// Unused Antigravity third-party windows arrive at 0% with no active reset time; omit them from the
+// compact pane strip so active Gemini tabs match Claude and Codex width, while keeping them in tooltips
+// and Settings.
+export function compactAgyWindows(windows: UsageWindow[]): UsageWindow[] {
+  const active = windows.filter(
+    (w) => !(w.label.startsWith('3p ') && w.used_percent === 0 && w.resets_at <= 0)
+  )
+  return active.length > 0 ? active : windows
+}
+
 export function resetText(w: UsageWindow, nowMs = Date.now()): string {
   if (w.reset) return `${w.label}: reset, no use reported since.`
+  if (w.resets_at <= 0)
+    return `${w.label}: ${Math.round(w.used_percent)}% used, no active reset window.`
   const at = new Date(w.resets_at * 1000)
   const when = at.toLocaleString(undefined, {
     weekday: 'short',

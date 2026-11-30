@@ -23,7 +23,15 @@ import UsageMeters from './UsageMeters.vue'
 import ContextMeter from './ContextMeter.vue'
 import CacheRateMeter from './CacheRateMeter.vue'
 import { accountLabel, accountStore } from '../accounts'
-import { claudeUsage, contextStore, resetText, seenText, tokenCount, usageStore } from '../usage'
+import {
+  claudeUsage,
+  compactAgyWindows,
+  contextStore,
+  resetText,
+  seenText,
+  tokenCount,
+  usageStore
+} from '../usage'
 import {
   activateTab,
   addShell,
@@ -134,7 +142,7 @@ const shellUsage = computed(() => {
   }
   if (!windows || windows.length === 0) return null
   return {
-    windows,
+    windows: active.command === 'agy' ? compactAgyWindows(windows) : windows,
     seenAt,
     title: [...windows.map((w) => resetText(w)), seenText(seenAt)].join('\n')
   }
@@ -898,7 +906,12 @@ onBeforeUnmount(() => {
       </span>
       <span v-if="shellUsage" class="strip-item" :title="shellUsage.title">
         <StripIcon name="usage" />
-        <UsageMeters :windows="shellUsage.windows" :seen-at="shellUsage.seenAt" compact />
+        <UsageMeters
+          :windows="shellUsage.windows"
+          :seen-at="shellUsage.seenAt"
+          :tooltip="shellUsage.title"
+          compact
+        />
       </span>
       <span v-if="shellContext" class="strip-item">
         <StripIcon name="context" />
