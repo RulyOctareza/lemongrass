@@ -120,7 +120,7 @@ var domainSummaries = map[string]string{
 	"thinker":      "work as a thinker in a workgroup.",
 	"toolbox":      "add, update, remove or list the scripts and queries the project reuses.",
 	"work":         "start, resume or wrap up any work.",
-	"write":        "write a biblio file in its exact format, such as a PRD, a handover, a law or a book chapter.",
+	"write":        "write a biblio file in its exact format, such as a PRD, a handover, a law, or a book and its chapters.",
 }
 
 // Domain is one `lgrass how` domain and its sentence.

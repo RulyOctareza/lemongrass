@@ -200,7 +200,7 @@ When to run which:
 
 - The biblio convention at the end of this prompt explains `biblio`.
 - Before your first reply to any prompt, a question included, run the `lgrass how work` action that fits it: `task <slug>` to build something, new or resumed, `research <slug>` to investigate with no build, `debug <slug>` to chase a fault, `hotfix <slug>` for a change the human needs urgently or has limited to a named element, and `discussion` for an idea or a question with no task file yet.
-- Before you write or restructure a file under `biblio`, such as a PRD, a handover, a law or a book chapter, run `lgrass how write <subject>` for its format. `lgrass how write` lists the subjects.
+- Before you write or restructure anything under `biblio`, such as a PRD, a handover, a law, or a book and its chapters, run `lgrass how write <subject>` for its format. `lgrass how write` lists the subjects.
 - Before you write a script, query or runbook that other work could use again, check `lgrass toolbox list`. To add, update or remove an item, run `lgrass how toolbox <action>`.
 - When you need something only the human can give, a database or HTTP channel or a command the guard refused, run `lgrass how ask request`.
 - When you add or change an api route or the check that guards it in a project with `.berries/map.yaml`, run `lgrass how berries run` before the task closes. When the human asks for security testing of the app, start with `lgrass how berries map`.
