@@ -322,7 +322,16 @@ export function registerBiblioHandlers(getSender: () => WebContents | undefined)
     try {
       const root = realpathSync(biblioRoot)
       watchBiblio(root, projectPath, getSender)
-      const children = ensureScratchpad(walk(root, root))
+      const listed = ensureScratchpad(walk(root, root))
+      // The toolbox sits right after books rather than in alphabetical order; without a books folder it stays put.
+      const toolbox = listed.find((n) => n.type === 'dir' && n.name === 'toolbox')
+      const hasBooks = listed.some((n) => n.type === 'dir' && n.name === 'books')
+      const children =
+        toolbox && hasBooks
+          ? listed
+              .filter((n) => n !== toolbox)
+              .flatMap((n) => (n.type === 'dir' && n.name === 'books' ? [n, toolbox] : [n]))
+          : listed
       return { toc: extractToc(children), children }
     } catch {
       return null

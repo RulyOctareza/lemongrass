@@ -12,11 +12,16 @@ const ARCHIVE: IconShape[] = [
   path('M5.5 7.5h3')
 ]
 
-// Only the four top-level categories get a distinct icon; anything nested reads as a folder.
+// Only the five top-level categories get a distinct icon; anything nested reads as a folder.
 const CATEGORY: Record<string, IconShape[]> = {
   books: [
     { tag: 'rect', attrs: { x: 2, y: 1.5, width: 10, height: 11, rx: 1 } },
     path('M5 1.5v11')
+  ],
+  toolbox: [
+    { tag: 'rect', attrs: { x: 1.5, y: 5, width: 11, height: 7, rx: 1 } },
+    path('M5 5V3.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V5'),
+    path('M1.5 8h11')
   ],
   laws: [path('M7 1 12 3 12 7 7 13 2 7 2 3 Z')],
   handover: [path('M1.5 4.5h9M8 2.5l2.5 2-2.5 2'), path('M12.5 9.5h-9M6 11.5l-2.5-2 2.5-2')],
