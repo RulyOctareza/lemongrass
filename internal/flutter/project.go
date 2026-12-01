@@ -14,6 +14,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/faizalv/lemongrass/internal/android"
 )
 
 // FindProject walks up from dir to the directory holding pubspec.yaml.
@@ -89,5 +91,8 @@ func Command(sdk string, args ...string) (*exec.Cmd, error) {
 	if err := CheckArgs(sdk, args); err != nil {
 		return nil, err
 	}
-	return exec.Command(sdk, args...), nil
+	cmd := exec.Command(sdk, args...)
+	// flutter runs adb, so it may be the process that starts the adb server.
+	cmd.Env = android.Env(os.Environ())
+	return cmd, nil
 }

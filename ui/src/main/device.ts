@@ -8,6 +8,7 @@ import { createServer, connect, type Socket } from 'net'
 import { dirname, join } from 'path'
 import { ScrcpyVideoParser } from './scrcpyStream'
 import { checkedDep, knownDep } from './deps'
+import { adbEnv } from './adbEnv'
 import type {
   DeviceEnd,
   DeviceInfo,
@@ -63,7 +64,7 @@ function run(file: string, args: string[]): Promise<{ ok: boolean; out: string }
     execFile(
       file,
       args,
-      { timeout: ADB_TIMEOUT_MS, encoding: 'utf8', windowsHide: true },
+      { timeout: ADB_TIMEOUT_MS, encoding: 'utf8', windowsHide: true, env: adbEnv(process.env) },
       (failure, stdout, stderr) =>
         resolve({ ok: !failure, out: failure ? stderr || failure.message : stdout })
     )
@@ -277,17 +278,22 @@ async function startSession(
       `max_size=${MAX_SIZE}`,
       `video_bit_rate=${BIT_RATE}`
     ],
-    { windowsHide: true }
+    { windowsHide: true, env: adbEnv(process.env) }
   )
   session.server = child
 
   let serverOutput = ''
   child.stdout?.on('data', (chunk: Buffer) => (serverOutput += chunk.toString()))
   child.stderr?.on('data', (chunk: Buffer) => (serverOutput += chunk.toString()))
-  const end = (error?: string): void => {
+  const end = (error?: string, unreadable?: boolean): void => {
     if (!sessions.has(id)) return
     stopSession(id, adb)
-    getContents()?.send('device:end', { id, ...(error ? { error } : {}) })
+    const payload: DeviceEnd = {
+      id,
+      ...(error ? { error } : {}),
+      ...(unreadable ? { unreadable } : {})
+    }
+    getContents()?.send('device:end', payload)
   }
   child.once('exit', () => end(serverOutput.trim() || undefined))
 
@@ -305,6 +311,11 @@ async function startSession(
         packet: (packet) => {
           const payload: DevicePacket = { id, ...packet }
           getContents()?.send('device:packet', payload)
+        },
+        error: (message) => {
+          const error = `${message} The installed scrcpy is ${server.version}.`
+          resolve({ ok: false, error })
+          end(error, true)
         }
       })
       parser.push(first)
