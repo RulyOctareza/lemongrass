@@ -75,3 +75,8 @@ export const filesIcon: IconShape[] = [
     }
   }
 ]
+
+// A pulse line: the behavior log watching how agents meet the gates.
+export const behaviorIcon: IconShape[] = [
+  { tag: 'path', attrs: { d: 'M1.5 7.5h2.5l1.5-4l3 7l1.5-3h2.5' } }
+]

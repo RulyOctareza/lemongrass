@@ -22,6 +22,7 @@ import {
 } from '../accounts'
 import PolicySection from './safety/PolicySection.vue'
 import UpdatesSection from './updates/UpdatesSection.vue'
+import BehaviorSection from './behavior/BehaviorSection.vue'
 import DepsSection from './deps/DepsSection.vue'
 import CreditsSection from './credits/CreditsSection.vue'
 import GeneralSection from './general/GeneralSection.vue'
@@ -50,6 +51,7 @@ type Section =
   | 'codex'
   | 'agy'
   | 'safety'
+  | 'behavior'
   | 'updates'
   | 'dependencies'
   | 'credits'
@@ -144,6 +146,13 @@ async function onRemove(name: string): Promise<void> {
           <template #icon><SettingsIcon name="safety" /></template>
         </AppNavItem>
         <AppNavItem
+          :active="section === 'behavior'"
+          label="Behavior log"
+          @click="section = 'behavior'"
+        >
+          <template #icon><SettingsIcon name="behavior" /></template>
+        </AppNavItem>
+        <AppNavItem
           :active="section === 'updates'"
           label="Updates"
           :dot="updatePending ? 'An update is available' : undefined"
@@ -176,6 +185,11 @@ async function onRemove(name: string): Promise<void> {
       <section v-else-if="section === 'safety'" class="settings-section settings-section--fixed">
         <h4 class="settings-title">Safety</h4>
         <PolicySection :projects="props.projects" :active-project-id="props.activeProjectId" />
+      </section>
+
+      <section v-else-if="section === 'behavior'" class="settings-section">
+        <h4 class="settings-title">Behavior log</h4>
+        <BehaviorSection />
       </section>
 
       <section v-else-if="section === 'updates'" class="settings-section">

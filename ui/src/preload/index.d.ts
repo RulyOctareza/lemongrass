@@ -32,6 +32,8 @@ import type {
   ContextFeed,
   UsageReport,
   StatusLineChainState,
+  BehaviorState,
+  BehaviorSummary,
   UpdateState,
   DepsState,
   CreditsResult,
@@ -186,6 +188,12 @@ interface Api {
     list: () => Promise<AccountInfo[]>
     add: (name: string) => Promise<AccountAddResult>
     remove: (name: string) => Promise<AccountRemoveResult>
+  }
+  behavior: {
+    state: () => Promise<BehaviorState | null>
+    setEnabled: (enabled: boolean) => Promise<BehaviorState | null>
+    clear: () => Promise<BehaviorState | null>
+    summary: (projectId: string | null) => Promise<BehaviorSummary | null>
   }
   usage: {
     get: () => Promise<UsageReport | null>

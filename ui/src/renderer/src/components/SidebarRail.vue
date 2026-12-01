@@ -9,10 +9,11 @@ import NodeModal from './NodeModal.vue'
 import TabIcon from './TabIcon.vue'
 import WorkgroupPanelButton from './WorkgroupPanelButton.vue'
 import { selectSidebarPane, sidebarSettings, toggleSidebarPanel } from '../explorerSettings'
-import { filesIcon, sshIcon } from '../icons'
+import { behaviorIcon, filesIcon, sshIcon } from '../icons'
+import { behaviorLog, loadBehaviorLog } from '../behaviorLog'
 import { closeNodeModal, nodeStatus, startNodeStatus } from '../nodeStatus'
 import { TOOL_KINDS, toolDot, toolTitle } from '../toolKinds'
-import type { ProjectRef } from '../workspace'
+import { openBehaviorLog, type ProjectRef } from '../workspace'
 
 defineProps<{
   project: ProjectRef
@@ -25,6 +26,8 @@ function shown(pane: typeof sidebarSettings.pane): boolean {
 // The rail lives as long as a project is open, so it owns the app-wide node poll the Node
 // button's dot reads.
 onMounted(startNodeStatus)
+// The Behavior log button shows only while the log records; Settings flips the same store.
+onMounted(loadBehaviorLog)
 </script>
 
 <template>
@@ -54,6 +57,14 @@ onMounted(startNodeStatus)
     </div>
 
     <div class="rail-group" role="toolbar" aria-label="Tools">
+      <AppIconButton
+        v-if="behaviorLog.enabled"
+        size="sm"
+        label="Behavior log"
+        @click="openBehaviorLog(project)"
+      >
+        <TabIcon :shapes="behaviorIcon" />
+      </AppIconButton>
       <GitPanelButton
         :project="project"
         :open="!sidebarSettings.hidden && sidebarSettings.panel === 'git'"

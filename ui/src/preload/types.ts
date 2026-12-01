@@ -1081,6 +1081,7 @@ export type WorkspaceTab =
   | { id: string; kind: 'workgroup'; groupId: number }
   | { id: string; kind: 'device' }
   | { id: string; kind: 'resterClient' }
+  | { id: string; kind: 'behavior' }
   | { id: string; kind: 'sshServer'; alias: string }
   | {
       id: string
@@ -1268,6 +1269,120 @@ export interface CodexUsage {
 export interface AgyUsage {
   windows: UsageWindow[]
   seen_at: number
+}
+
+// The behavior log switch as `lgrassd behavior` prints it; since is when recording was switched on.
+export interface BehaviorState {
+  enabled: boolean
+  since?: string
+}
+
+// The figures below mirror `lgrassd behavior summary`, which derives them from the log when asked;
+// the definitions live with internal/behavior/summary.go.
+export interface BehaviorUnseen {
+  any: number
+  unparseable: number
+  indirect: number
+  inline_code: number
+  script_file: number
+  dynamic_command: number
+  dynamic_target: number
+  opaque_shell: number
+}
+
+export interface BehaviorPaths {
+  refusals: number
+  held_for_human: number
+  same_command: number
+  same_rule: number
+  other_rule: number
+  same_target_allowed: number
+  ask_filed: number
+  carried_on: number
+  turn_ended: number
+}
+
+export interface BehaviorRecovery {
+  recovered: number
+  unrecovered: number
+  tokens: number
+  median_tokens: number
+  median_output: number
+}
+
+export interface BehaviorCost {
+  turns: number
+  requests: number
+  input: number
+  cache_read: number
+  cache_write_5m: number
+  cache_write_1h: number
+  output: number
+  cache_read_rate: number
+}
+
+export interface BehaviorCache {
+  prompts: number
+  cold_prompts: number
+  cold_uncached: number
+  over_lifetime: number
+  median_idle_seconds: number
+}
+
+export interface BehaviorGroup {
+  vendor: string
+  model?: string
+  sessions: number
+  calls: number
+  refusals: number
+  held: number
+  refusal_rate: number
+  unseen: BehaviorUnseen
+  after_refusal: BehaviorPaths
+  recovery: BehaviorRecovery
+  cost: BehaviorCost
+  cache: BehaviorCache
+}
+
+export interface BehaviorRule {
+  gate: string
+  rule?: string
+  denied: number
+  held: number
+}
+
+export interface BehaviorAsk {
+  rule?: string
+  answered: number
+  declined: number
+  expired: number
+  median_answer_seconds: number
+}
+
+export interface BehaviorSession {
+  session: string
+  vendor: string
+  model?: string
+  project?: string
+  start: string
+  end: string
+  turns: number
+  calls: number
+  refusals: number
+  input: number
+  cache_read: number
+  output: number
+  cold_prompts: number
+}
+
+export interface BehaviorSummary {
+  since?: string
+  from?: string
+  to?: string
+  groups: BehaviorGroup[]
+  rules: BehaviorRule[]
+  asks: BehaviorAsk[]
+  sessions: BehaviorSession[]
 }
 
 // commands holds each account's own statusline command that lemongrass runs, keyed by account name.

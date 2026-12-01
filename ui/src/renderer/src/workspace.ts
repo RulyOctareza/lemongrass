@@ -91,6 +91,7 @@ type WorkgroupTab = Extract<WorkspaceTab, { kind: 'workgroup' }>
 type WebTab = Extract<WorkspaceTab, { kind: 'web' }>
 type DeviceTab = Extract<WorkspaceTab, { kind: 'device' }>
 type ResterClientTab = Extract<WorkspaceTab, { kind: 'resterClient' }>
+type BehaviorTab = Extract<WorkspaceTab, { kind: 'behavior' }>
 type SSHServerTab = Extract<WorkspaceTab, { kind: 'sshServer' }>
 
 const AUTOSAVE_MS = 600
@@ -182,6 +183,10 @@ function newDeviceTab(): DeviceTab {
 
 function newResterClientTab(): ResterClientTab {
   return { id: crypto.randomUUID(), kind: 'resterClient' }
+}
+
+function newBehaviorTab(): BehaviorTab {
+  return { id: crypto.randomUUID(), kind: 'behavior' }
 }
 
 function newSSHServerTab(alias: string): SSHServerTab {
@@ -960,6 +965,11 @@ export function openDevice(project: ProjectRef): void {
 // One Rester Client tab per project, focused wherever it lives when opened again.
 export function openResterClient(project: ProjectRef): void {
   openSingletonTab(project, 'resterClient', newResterClientTab)
+}
+
+// One Behavior log tab per project, focused wherever it lives when opened again.
+export function openBehaviorLog(project: ProjectRef): void {
+  openSingletonTab(project, 'behavior', newBehaviorTab)
 }
 
 // Every open adds a new tab, so one server can sit in several panes side by side. A repeat costs

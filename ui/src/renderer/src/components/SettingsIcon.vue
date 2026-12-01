@@ -30,6 +30,8 @@ const SHAPES = {
     { d: 'M2.5 12.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4' }
   ],
   safety: [{ d: 'M7 1.5l4.5 1.8v3.4c0 2.9-1.9 5-4.5 5.8c-2.6-.8-4.5-2.9-4.5-5.8V3.3z' }],
+  // The side toolbar's Behavior log pulse.
+  behavior: [{ d: 'M1.5 7.5h2.5l1.5-4l3 7l1.5-3h2.5' }],
   updates: [{ d: 'M7 1.8v6.4' }, { d: 'M4.4 5.8L7 8.4l2.6-2.6' }, { d: 'M2 9v2.5h10V9' }],
   dependencies: [
     { d: 'M7 1.6l5 2.6v5.6l-5 2.6l-5-2.6V4.2z' },

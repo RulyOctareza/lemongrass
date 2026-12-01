@@ -8,7 +8,7 @@ import type { ContextFeed, ContextUsage, StatusLineChainState, UsageReport } fro
 
 const LGRASSD_TIMEOUT_MS = 10_000
 
-function runJson<T>(lgrassdPath: string, args: string[]): Promise<T | null> {
+export function runJson<T>(lgrassdPath: string, args: string[]): Promise<T | null> {
   return new Promise((resolve) => {
     execFile(
       lgrassdPath,

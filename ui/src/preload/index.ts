@@ -18,6 +18,8 @@ import type {
   ContextFeed,
   UsageReport,
   StatusLineChainState,
+  BehaviorState,
+  BehaviorSummary,
   UpdateState,
   DepsState,
   CreditsResult,
@@ -781,6 +783,15 @@ const usage = {
   }
 }
 
+const behavior = {
+  state: (): Promise<BehaviorState | null> => ipcRenderer.invoke('behavior:state'),
+  setEnabled: (enabled: boolean): Promise<BehaviorState | null> =>
+    ipcRenderer.invoke('behavior:set', enabled),
+  clear: (): Promise<BehaviorState | null> => ipcRenderer.invoke('behavior:clear'),
+  summary: (projectId: string | null): Promise<BehaviorSummary | null> =>
+    ipcRenderer.invoke('behavior:summary', projectId)
+}
+
 const notifications = {
   list: (): Promise<Notice[]> => ipcRenderer.invoke('notifications:list'),
   add: (input: NoticeInput): Promise<void> => ipcRenderer.invoke('notifications:add', input),
@@ -895,6 +906,7 @@ const api = {
   pty,
   accounts,
   usage,
+  behavior,
   update,
   deps,
   credits,

@@ -17,6 +17,7 @@ import { loadWindowsPath } from './windowsPath'
 import { registerTabSessionHandlers } from './tabSessions'
 import { registerAccountHandlers } from './accounts'
 import { registerUsageHandlers } from './usage'
+import { registerBehaviorHandlers } from './behavior'
 import { registerColdTabHandlers } from './coldTabs'
 import { registerUpdateHandlers } from './updater'
 import { registerNotificationHandlers } from './notifications'
@@ -145,6 +146,7 @@ app.whenReady().then(async () => {
   registerAskTerminal()
   registerAccountHandlers(lgrassdPath)
   registerUsageHandlers(lgrassdPath, () => mainWindow?.webContents)
+  registerBehaviorHandlers(lgrassdPath)
   registerColdTabHandlers(() => mainWindow?.webContents)
   registerUpdateHandlers(() => mainWindow)
   registerDepsHandlers(lgrassdPath, () => mainWindow)
