@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-func readRows(t *testing.T, path string) []map[string]any {
+func readTestRows(t *testing.T, path string) []map[string]any {
 	t.Helper()
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
@@ -70,7 +70,7 @@ func TestOnRecordsAndClearKeepsKeyAndSwitch(t *testing.T) {
 	if err := RecordAsk(home, AskOutcome{ID: "a", State: "declined"}); err != nil {
 		t.Fatal(err)
 	}
-	rows := readRows(t, filepath.Join(Dir(home), "s1.jsonl"))
+	rows := readTestRows(t, filepath.Join(Dir(home), "s1.jsonl"))
 	if len(rows) != 1 || rows[0]["kind"] != KindCall || rows[0]["rule"] != "rm-force" {
 		t.Fatalf("rows = %v", rows)
 	}
@@ -152,7 +152,7 @@ func TestConcurrentAppendsStayWhole(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if rows := readRows(t, filepath.Join(Dir(home), "s1.jsonl")); len(rows) != writers*each {
+	if rows := readTestRows(t, filepath.Join(Dir(home), "s1.jsonl")); len(rows) != writers*each {
 		t.Fatalf("%d rows, want %d", len(rows), writers*each)
 	}
 }
@@ -195,7 +195,7 @@ func TestRequestsBeforeSwitchOnAreSkipped(t *testing.T) {
 	if err := RecordRequests(home, "s1", reqs); err != nil {
 		t.Fatal(err)
 	}
-	rows := readRows(t, filepath.Join(Dir(home), "s1.jsonl"))
+	rows := readTestRows(t, filepath.Join(Dir(home), "s1.jsonl"))
 	if len(rows) != 1 || rows[0]["input"] != float64(2) || rows[0]["cache_write_5m"] != float64(5) || rows[0]["cache_write_1h"] != nil {
 		t.Fatalf("rows = %v", rows)
 	}

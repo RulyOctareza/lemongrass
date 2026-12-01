@@ -24,6 +24,10 @@ func cmdBehavior(args []string) {
 	if err != nil {
 		fail(err)
 	}
+	if len(args) > 0 && args[0] == "summary" {
+		cmdBehaviorSummary(home, args[1:])
+		return
+	}
 	switch {
 	case len(args) == 0:
 	case len(args) == 1 && (args[0] == "on" || args[0] == "off"):
@@ -35,7 +39,7 @@ func cmdBehavior(args []string) {
 			fail(err)
 		}
 	default:
-		fmt.Fprintln(os.Stderr, "usage: lgrassd behavior [on|off|clear]")
+		fmt.Fprintln(os.Stderr, "usage: lgrassd behavior [on|off|clear|summary [--project <id>]]")
 		os.Exit(1)
 	}
 	var state behaviorState
@@ -43,6 +47,26 @@ func cmdBehavior(args []string) {
 		state = behaviorState{Enabled: true, Since: &since}
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(state); err != nil {
+		fail(err)
+	}
+}
+
+// cmdBehaviorSummary prints the log's summary as JSON, for one project when --project names it.
+func cmdBehaviorSummary(home string, args []string) {
+	project := ""
+	switch {
+	case len(args) == 0:
+	case len(args) == 2 && args[0] == "--project" && args[1] != "":
+		project = args[1]
+	default:
+		fmt.Fprintln(os.Stderr, "usage: lgrassd behavior summary [--project <id>]")
+		os.Exit(1)
+	}
+	summary, err := behavior.Summarize(home, project)
+	if err != nil {
+		fail(err)
+	}
+	if err := json.NewEncoder(os.Stdout).Encode(summary); err != nil {
 		fail(err)
 	}
 }

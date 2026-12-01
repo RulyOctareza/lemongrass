@@ -115,6 +115,14 @@ func TestBehaviorLogEndToEnd(t *testing.T) {
 		}
 	}
 
+	var summary behavior.Summary
+	if err := json.Unmarshal([]byte(runLgrassd(t, home, cwd, "", "behavior", "summary")), &summary); err != nil {
+		t.Fatal(err)
+	}
+	if len(summary.Groups) != 1 || summary.Groups[0].Calls != 4 || summary.Groups[0].Refusals != 3 || summary.Groups[0].Unseen.Any != 2 {
+		t.Errorf("summary = %+v", summary)
+	}
+
 	runLgrassd(t, home, cwd, "", "behavior", "clear")
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("clear left the session file: %v", err)

@@ -109,6 +109,8 @@ COMMANDS
                                      the records live in, as JSON
   behavior [on|off|clear]           Prints whether the behavior log is on and since when; on and off flip it,
                                      clear removes every recorded row and keeps the switch and the key
+  behavior summary [--project <id>] Prints the behavior log's figures as JSON: refusals and what followed
+                                     them, asks, token cost and cold-cache prompts, per vendor and model
   deps check --json [--fresh]       Checks the tools lemongrass needs from the OS and prints each one's path,
                                      version, origin and install offer as JSON; --fresh ignores the cache
   ssh keygen <path> [--comment <c>] Writes a new ed25519 key pair at path and path.pub, never replacing a
