@@ -285,10 +285,15 @@ async function startSession(
   let serverOutput = ''
   child.stdout?.on('data', (chunk: Buffer) => (serverOutput += chunk.toString()))
   child.stderr?.on('data', (chunk: Buffer) => (serverOutput += chunk.toString()))
-  const end = (error?: string): void => {
+  const end = (error?: string, unreadable?: boolean): void => {
     if (!sessions.has(id)) return
     stopSession(id, adb)
-    getContents()?.send('device:end', { id, ...(error ? { error } : {}) })
+    const payload: DeviceEnd = {
+      id,
+      ...(error ? { error } : {}),
+      ...(unreadable ? { unreadable } : {})
+    }
+    getContents()?.send('device:end', payload)
   }
   child.once('exit', () => end(serverOutput.trim() || undefined))
 
@@ -306,6 +311,11 @@ async function startSession(
         packet: (packet) => {
           const payload: DevicePacket = { id, ...packet }
           getContents()?.send('device:packet', payload)
+        },
+        error: (message) => {
+          const error = `${message} The installed scrcpy is ${server.version}.`
+          resolve({ ok: false, error })
+          end(error, true)
         }
       })
       parser.push(first)

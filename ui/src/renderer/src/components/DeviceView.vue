@@ -171,6 +171,7 @@ async function start(device: DeviceInfo): Promise<void> {
   stopEnd = window.api.device.onEnd((end) => {
     if (end.id !== sessionId) return
     if (end.replaced) return fail('This phone is now mirrored in another Device tab.')
+    if (end.unreadable) return fail(end.error ?? 'The video stream could not be read.')
     reconnect(device, end.error ?? 'The device disconnected.')
   })
   const result = await window.api.device.start({ id, serial: device.serial })

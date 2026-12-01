@@ -963,6 +963,8 @@ export interface DeviceEnd {
   error?: string
   // Another Device tab started mirroring the same phone, so this one must not reconnect.
   replaced?: boolean
+  // The video stream could not be parsed, so a reconnect would fail the same way.
+  unreadable?: boolean
 }
 
 export interface ResterClientPair {
