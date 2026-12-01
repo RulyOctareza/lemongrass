@@ -113,3 +113,23 @@ func TestFormat(t *testing.T) {
 		t.Fatalf("Format = %s", got)
 	}
 }
+
+func TestEnvDisablesMDNS(t *testing.T) {
+	base := make([]string, 1, 4)
+	base[0] = "PATH=/usr/bin"
+	env := Env(base)
+	if strings.Join(env, " ") != "PATH=/usr/bin ADB_MDNS=0" {
+		t.Fatalf("Env = %q", env)
+	}
+	// The caller's slice must not be written through its spare capacity.
+	if extended := base[:2]; extended[1] != "" {
+		t.Fatalf("Env wrote into the caller's backing array: %q", extended[1])
+	}
+}
+
+func TestEnvKeepsTheUsersMDNSSetting(t *testing.T) {
+	env := Env([]string{"ADB_MDNS=1", "PATH=/usr/bin"})
+	if strings.Join(env, " ") != "ADB_MDNS=1 PATH=/usr/bin" {
+		t.Fatalf("Env = %q", env)
+	}
+}

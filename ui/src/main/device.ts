@@ -8,6 +8,7 @@ import { createServer, connect, type Socket } from 'net'
 import { dirname, join } from 'path'
 import { ScrcpyVideoParser } from './scrcpyStream'
 import { checkedDep, knownDep } from './deps'
+import { adbEnv } from './adbEnv'
 import type {
   DeviceEnd,
   DeviceInfo,
@@ -63,7 +64,7 @@ function run(file: string, args: string[]): Promise<{ ok: boolean; out: string }
     execFile(
       file,
       args,
-      { timeout: ADB_TIMEOUT_MS, encoding: 'utf8', windowsHide: true },
+      { timeout: ADB_TIMEOUT_MS, encoding: 'utf8', windowsHide: true, env: adbEnv(process.env) },
       (failure, stdout, stderr) =>
         resolve({ ok: !failure, out: failure ? stderr || failure.message : stdout })
     )
@@ -277,7 +278,7 @@ async function startSession(
       `max_size=${MAX_SIZE}`,
       `video_bit_rate=${BIT_RATE}`
     ],
-    { windowsHide: true }
+    { windowsHide: true, env: adbEnv(process.env) }
   )
   session.server = child
 

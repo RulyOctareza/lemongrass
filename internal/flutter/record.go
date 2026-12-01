@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/faizalv/lemongrass/internal/android"
 )
 
 // clipPadding widens each clip so the cut still holds the test's first and last frames, given
@@ -50,8 +52,9 @@ func StartRecording(ctx context.Context, scrcpy, adb, serial, path string) (*Rec
 		"--video-codec-options=i-frame-interval:int=1",
 		"--record="+path,
 	)
+	cmd.Env = android.Env(os.Environ())
 	if adb != "" {
-		cmd.Env = append(os.Environ(), "ADB="+adb)
+		cmd.Env = append(cmd.Env, "ADB="+adb)
 	}
 	recorderProcAttr(cmd)
 	out, err := cmd.StdoutPipe()

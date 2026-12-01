@@ -59,6 +59,19 @@ func ParseDevices(out string) []Device {
 	return devices
 }
 
+// Env is base with ADB_MDNS=0 added unless base already sets it, for every process that may start the adb
+// server: adb itself and tools that run it, such as scrcpy and flutter. adb 37's mDNS backend aborts the
+// whole server on some service names seen on the LAN, dropping every phone, and lemongrass uses no mDNS.
+// Only the process that starts the server decides, so a server started elsewhere keeps its own setting.
+func Env(base []string) []string {
+	for _, kv := range base {
+		if strings.HasPrefix(kv, "ADB_MDNS=") {
+			return base
+		}
+	}
+	return append(base[:len(base):len(base)], "ADB_MDNS=0")
+}
+
 func run(ctx context.Context, name string, args ...string) ([]byte, error) {
 	return runCommand(ctx, false, name, args...)
 }
@@ -70,6 +83,7 @@ func runCommand(ctx context.Context, redact bool, name string, args ...string) (
 	defer cancel()
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Env = Env(os.Environ())
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
