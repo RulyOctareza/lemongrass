@@ -33,7 +33,7 @@ func cmdSign(args []string) {
 		fmt.Fprintf(os.Stderr, "error: %v\n\n%s", err, signUsage)
 		os.Exit(1)
 	}
-	proj := currentProject()
+	proj := launchProject()
 	signable, ok, err := session.ResolveSignable(proj.Path, word)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

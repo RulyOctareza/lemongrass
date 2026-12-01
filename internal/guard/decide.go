@@ -22,6 +22,8 @@ type Input struct {
 	Home    string
 	// ProjectRoot is the project the agent was started in; rm and find -delete inside it are not gated.
 	ProjectRoot string
+	// GroupRoots are the other projects of ProjectRoot's sibling group, where deletion is exempt as in ProjectRoot.
+	GroupRoots []string
 }
 
 type Verdict struct {

@@ -107,6 +107,12 @@ func runHistoryWatcher() {
 		Logf: func(format string, args ...any) {
 			fmt.Fprintf(os.Stderr, "lgrassd agent: "+format+"\n", args...)
 		},
+		// A sibling's laws change recompiles its group summary, so no model has to remember it.
+		OnSnapshot: func(p project.Project) {
+			if err := refreshGroupOf(p); err != nil {
+				fmt.Fprintf(os.Stderr, "lgrassd agent: group laws: %v (%s)\n", err, p.Path)
+			}
+		},
 		Debounce:   historyDebounce,
 		Pass:       historyPass,
 		Keep:       historyKeep,

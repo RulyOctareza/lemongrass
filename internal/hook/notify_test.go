@@ -30,11 +30,11 @@ func storeWithPendingMention(t *testing.T) *session.Store {
 func TestNotificationContextSurfacesOnceThenMarksSent(t *testing.T) {
 	store := storeWithPendingMention(t)
 
-	first := notificationContext(store, notifyTabTarget)
+	first := notificationContext(store, notifyTabTarget, true)
 	if len(first) != 1 || !strings.Contains(first[0], ": 1 for you") || strings.Contains(first[0], "hi !>>") {
 		t.Fatalf("first = %q, want one content-free nudge", first)
 	}
-	if again := notificationContext(store, notifyTabTarget); len(again) != 0 {
+	if again := notificationContext(store, notifyTabTarget, true); len(again) != 0 {
 		t.Errorf("second call repeated the nudge: %q", again)
 	}
 }
@@ -47,7 +47,7 @@ func TestNotificationContextCarriesTheBranchLine(t *testing.T) {
 		t.Fatalf("InsertBranchChanged: %v", err)
 	}
 
-	got := notificationContext(store, notifyTabTarget)
+	got := notificationContext(store, notifyTabTarget, true)
 	if len(got) != 1 {
 		t.Fatalf("context = %q, want one block", got)
 	}
@@ -55,7 +55,7 @@ func TestNotificationContextCarriesTheBranchLine(t *testing.T) {
 	if len(lines) != 2 || !strings.Contains(lines[0], ": 1 for you") || lines[1] != "[lg] the human moved the branch from main to fix-1 and the carried changes conflicted, so the stash was kept. The human is resolving this conflict. Do not edit the conflicted files or run stash, merge or rebase commands unless the conflict is handed to you." {
 		t.Errorf("context = %q, want the thread line then the branch line", got[0])
 	}
-	if again := notificationContext(store, notifyTabTarget); len(again) != 0 {
+	if again := notificationContext(store, notifyTabTarget, true); len(again) != 0 {
 		t.Errorf("the next tool call repeated it: %q", again)
 	}
 }
@@ -70,7 +70,7 @@ func TestNotificationContextIsEmptyForABranchRoundTrip(t *testing.T) {
 			t.Fatalf("InsertBranchChanged: %v", err)
 		}
 	}
-	if got := notificationContext(store, notifyTabTarget); len(got) != 0 {
+	if got := notificationContext(store, notifyTabTarget, true); len(got) != 0 {
 		t.Errorf("context = %q, want none", got)
 	}
 	if surfaced, _ := store.SurfaceableForTab(notifyTabTarget); !surfaced.Empty() {
@@ -81,10 +81,10 @@ func TestNotificationContextIsEmptyForABranchRoundTrip(t *testing.T) {
 func TestNotificationContextIgnoresTabsWithNothingOrNoTab(t *testing.T) {
 	store := storeWithPendingMention(t)
 
-	if got := notificationContext(store, notifyTabAuthor); len(got) != 0 {
+	if got := notificationContext(store, notifyTabAuthor, true); len(got) != 0 {
 		t.Errorf("the author was nudged: %q", got)
 	}
-	if got := notificationContext(store, ""); len(got) != 0 {
+	if got := notificationContext(store, "", true); len(got) != 0 {
 		t.Errorf("a call with no tab id was nudged: %q", got)
 	}
 }

@@ -22,8 +22,11 @@ import {
 import type { BiblioTree } from '../../../preload/types'
 import type { ProjectRef } from '../workspace'
 
-defineProps<{
+// project is the one the human picked, which biblio, files and git follow; layout is the project whose layout
+// and tabs the workspace shows, the anchor of a linked group. Workgroups, SSH and the tools act on the layout.
+const props = defineProps<{
   project: ProjectRef | undefined
+  layout?: ProjectRef
   tree: BiblioTree | null
 }>()
 
@@ -96,7 +99,7 @@ function onFoldUp(): void {
 
 <template>
   <div class="sidebar">
-    <SidebarRail v-if="project" :project="project" />
+    <SidebarRail v-if="project" :project="props.layout ?? project" :git-project="project" />
     <div v-show="!sidebarSettings.hidden" class="sidebar-main">
       <div v-if="project" class="sidebar-pane">
         <div ref="columnRef" class="sidebar-column" :style="{ width: `${columnWidth}px` }">
@@ -123,10 +126,10 @@ function onFoldUp(): void {
                 <div class="column-head">
                   <span class="column-title">Workgroup</span>
                 </div>
-                <WorkgroupPanel :project="project" />
+                <WorkgroupPanel :project="props.layout ?? project" />
               </template>
               <!-- The Servers | Keys switch heads the SSH view, as Biblio | Files heads the tree. -->
-              <SSHPanel v-else :project="project" />
+              <SSHPanel v-else :project="props.layout ?? project" />
             </template>
           </div>
 

@@ -14,6 +14,9 @@ export interface MenuItem {
   title?: string
   // A destructive item is an AppConfirmButton, selected only on its armed click.
   confirm?: boolean
+  // The armed prompt of a confirm item, starting with "Click again"; jade for a go action such as linking.
+  confirmLabel?: string
+  confirmTone?: 'error' | 'jade'
   // Stroke path data in a 14 by 14 box, drawn before the label.
   icon?: readonly string[]
 }
@@ -59,6 +62,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="root" class="context-menu" role="menu" :style="placement">
+    <div v-if="$slots.note" class="menu-note"><slot name="note" /></div>
     <template v-for="item in items" :key="item.key">
       <AppConfirmButton
         v-if="item.confirm"
@@ -66,6 +70,8 @@ onBeforeUnmount(() => {
         role="menuitem"
         :disabled="item.disabled"
         :title="item.title"
+        :confirm-label="item.confirmLabel"
+        :tone="item.confirmTone"
         @confirm="emit('select', item.key)"
       >
         <svg
@@ -126,6 +132,21 @@ onBeforeUnmount(() => {
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
+}
+
+/* What the caller says about the items below, such as what a confirm will cost; it wraps rather
+   than widening the menu. */
+.menu-note {
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--color-border-default);
+  color: var(--color-fg-secondary);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
 }
 
 .menu-item {

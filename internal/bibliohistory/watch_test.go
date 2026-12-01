@@ -23,6 +23,14 @@ type watchFixture struct {
 	gitRoot  string
 	mu       sync.Mutex
 	projects []project.Project
+	// snapshots counts OnSnapshot calls per project id.
+	snapshots map[string]int
+}
+
+func (f *watchFixture) snapshotCount(id string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.snapshots[id]
 }
 
 func newWatchFixture(t *testing.T) *watchFixture {
@@ -57,6 +65,14 @@ func (f *watchFixture) start(pass time.Duration) {
 		Logf:     f.t.Logf,
 		Debounce: testDebounce,
 		Pass:     pass,
+		OnSnapshot: func(p project.Project) {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.snapshots == nil {
+				f.snapshots = map[string]int{}
+			}
+			f.snapshots[p.ID]++
+		},
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -97,6 +113,29 @@ func TestWatcherCommitsAtStartAndAfterEdits(t *testing.T) {
 
 	writeFile(t, biblio, "books/toc.md", "two\n")
 	waitCommits(t, r, 2)
+}
+
+// The group laws recompile hangs off OnSnapshot, so a laws change must reach it after the debounce.
+func TestWatcherCallsOnSnapshotAfterALawsChange(t *testing.T) {
+	f := newWatchFixture(t)
+	biblio := f.addProject("p1")
+	writeFile(t, biblio, "laws/summary.md", "- one\n")
+	r := f.repo("p1", biblio)
+	f.start(time.Hour)
+	waitCommits(t, r, 1)
+	before := f.snapshotCount("p1")
+	if before == 0 {
+		t.Fatal("the start pass did not call OnSnapshot")
+	}
+	writeFile(t, biblio, "laws/summary.md", "- two\n")
+	waitCommits(t, r, 2)
+	deadline := time.Now().Add(5 * time.Second)
+	for f.snapshotCount("p1") <= before {
+		if time.Now().After(deadline) {
+			t.Fatal("OnSnapshot was not called after the change")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 func TestWatcherDebouncesABurstIntoOneCommit(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/faizalv/lemongrass/internal/project"
 	"github.com/faizalv/lemongrass/internal/session"
 	"github.com/faizalv/lemongrass/internal/workgroup"
 )
@@ -151,14 +152,23 @@ func hookSessionStart(store *session.Store, payload hookEvent, projectPath strin
 		store.ClearMarks(payload.TabID)
 	}
 	store.DropShellCalls(payload.SessionID)
+	// Laws a briefing printed are gone from context after a compaction or in a new conversation; a resume replays them.
+	if payload.SessionID != "" && payload.SessionSource != "resume" {
+		store.ClearLawsRead(payload.SessionID)
+	}
 
 	var parts []string
 	if payload.Vendor == "agy" && payload.TabID != "" {
-		parts = append(parts, agyOrientation(store, payload.TabID))
+		parts = append(parts, withGroupParagraph(agyOrientation(store, payload.TabID), projectPath))
 	}
 	if lawsNeeded(payload) {
-		if summary := lawsSummary(projectPath); summary != "" {
+		if summary := projectLaws(projectPath); summary != "" {
 			parts = append(parts, summary)
+		}
+	}
+	if payload.SessionSource == "compact" {
+		if note := workingProjectNote(store, payload.TabID); note != "" {
+			parts = append(parts, note)
 		}
 	}
 	if payload.TabID != "" {
@@ -172,7 +182,7 @@ func hookSessionStart(store *session.Store, payload hookEvent, projectPath strin
 	} else if member, group, ok := liveCollaborator(store, payload.TabID); ok {
 		parts = append(parts, session.FormatCollaboratorStart(member, group))
 	}
-	parts = append(parts, notificationContext(store, payload.TabID)...)
+	parts = append(parts, notificationContext(store, payload.TabID, false)...)
 	return newHookResult("SessionStart", "", parts)
 }
 
@@ -259,7 +269,7 @@ func hookPreToolUse(store *session.Store, payload hookEvent, projectPath string)
 		}
 	}
 	if os.Getenv(replayEnv) == "" && payload.Vendor != "agy" {
-		parts = append(parts, notificationContext(store, payload.TabID)...)
+		parts = append(parts, notificationContext(store, payload.TabID, false)...)
 	}
 	recordShellStart(store, payload)
 
@@ -322,19 +332,24 @@ func hookPostToolUse(store *session.Store, payload hookEvent, projectPath string
 		store.TouchTab(payload.TabID)
 	}
 
+	var written []string
 	if isFileEdit(payload) {
 		for _, filePath := range toolFilePaths(payload) {
 			store.LogFileActivity(payload.SessionID, filePath)
 		}
+		written = absolutePaths(toolFilePaths(payload), payload.Cwd)
 	}
-	logShellWrites(store, payload, projectPath)
+	written = append(written, logShellWrites(store, payload, projectPath)...)
 
 	var parts []string
 	if payload.Vendor == "agy" {
 		// Tool hook context is not documented by agy; the next PreInvocation delivers pending notes.
 		return hookResult{}
 	}
-	parts = append(parts, notificationContext(store, payload.TabID)...)
+	parts = append(parts, notificationContext(store, payload.TabID, false)...)
+	if launch, err := project.Resolve(projectPath); err == nil {
+		parts = append(parts, writeTips(store, payload.TabID, launch, written)...)
+	}
 
 	if fire, err := store.IncrementNudgeCounter(payload.SessionID, nudgeThreshold); err == nil && fire {
 		if liveness, err := store.Liveness(payload.SessionID, idleThreshold); err == nil {
@@ -370,7 +385,7 @@ func hookUserPromptSubmit(store *session.Store, payload hookEvent) hookResult {
 	} else {
 		recordPromptTabSession(store, payload)
 	}
-	parts = append(parts, notificationContext(store, payload.TabID)...)
+	parts = append(parts, notificationContext(store, payload.TabID, !payload.Continuation)...)
 	return newHookResult("UserPromptSubmit", "", parts)
 }
 
@@ -379,12 +394,16 @@ func hasBiblio(projectPath string) bool {
 	return err == nil && info.IsDir()
 }
 
-// Surfaces the tab's pending notifications once, other kinds included since the tab is already working, then marks them sent so the next tool call does not repeat them.
-func notificationContext(store *session.Store, tab string) []string {
+// Surfaces the tab's pending notifications once, other kinds included since the tab is already working, then marks them sent so the next tool call does not repeat them. A focus row waits for atPrompt, the human's next prompt.
+func notificationContext(store *session.Store, tab string, atPrompt bool) []string {
 	if tab == "" {
 		return nil
 	}
-	pending, err := store.SurfaceableForTab(tab)
+	surface := store.SurfaceableAtTool
+	if atPrompt {
+		surface = store.SurfaceableForTab
+	}
+	pending, err := surface(tab)
 	if err != nil || pending.Empty() {
 		return nil
 	}

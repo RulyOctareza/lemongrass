@@ -16,6 +16,7 @@ import WorkgroupApprovalModal from './components/WorkgroupApprovalModal.vue'
 import AskModal from './components/decisions/AskModal.vue'
 import WorkgroupJoinModal from './components/WorkgroupJoinModal.vue'
 import ProjectTrustModal from './components/ProjectTrustModal.vue'
+import LinkDialog from './components/LinkDialog.vue'
 import ZoomIndicator from './components/ZoomIndicator.vue'
 import SetupLayer from './components/deps/SetupLayer.vue'
 import ProjectSelector from './components/ProjectSelector.vue'
@@ -28,11 +29,16 @@ import { restoreZoom, setZoom, stepZoom } from './zoom'
 import { projectHue, withAssignedHues } from './projectHues'
 import {
   cancelShellPicker,
+  decoupleProjectTabs,
   ensureLoaded,
   refreshReadOnlyDocs,
+  setProjectGroups,
   shellPicker,
+  shellTabIds,
   type ProjectRef
 } from './workspace'
+import { groupOf, layoutProjectOf, siblingsOf } from './projectGroups'
+import { setWorkingProjects, watchWorking } from './workingProjects'
 import type { Project, BiblioTree } from '../../preload/types'
 
 const projects = ref<Project[]>([])
@@ -55,6 +61,19 @@ const activeRef = computed(
   (): ProjectRef | undefined =>
     activeProject.value && { id: activeProject.value.id, path: activeProject.value.path }
 )
+// A linked group works in its anchor's layout whichever member the human picked; the explorer, biblio and git
+// follow the picked project.
+const layoutProject = computed(() => layoutProjectOf(projects.value, activeProjectId.value))
+const layoutRef = computed(
+  (): ProjectRef | undefined =>
+    layoutProject.value && { id: layoutProject.value.id, path: layoutProject.value.path }
+)
+
+function setProjects(list: Project[]): void {
+  projects.value = list
+  setProjectGroups(list)
+  setWorkingProjects(list)
+}
 const biblioTree = computed((): BiblioTree | null =>
   activeProjectId.value ? (biblioByProject[activeProjectId.value] ?? null) : null
 )
@@ -64,7 +83,7 @@ const biblioTree = computed((): BiblioTree | null =>
 async function restoreUiState(): Promise<void> {
   const saved = await window.api.uiState.load()
   void restoreZoom(saved.zoomFactor)
-  projects.value = await withAssignedHues(await window.api.projects.list())
+  setProjects(await withAssignedHues(await window.api.projects.list()))
   if (saved.startup === 'projectSelector' || projects.value.length === 0) return
   const last = projects.value.find((p) => p.id === saved.lastProjectId)
   await selectProject((last ?? projects.value[0]).id)
@@ -77,10 +96,66 @@ async function selectProject(id: string): Promise<void> {
   window.api.uiState.save({ lastProjectId: id })
   const project = projects.value.find((p) => p.id === id)
   if (project && project.trusted === undefined) trustPrompt.value = project
-  if (!project || loadedProjects[id]) return
+  if (project && groupOf(projects.value, id)) void window.api.projects.focus(id)
+  const layout = layoutProjectOf(projects.value, id)
+  if (!project || !layout || (loadedProjects[layout.id] && biblioByProject[id] !== undefined))
+    return
   await ensureLoaded({ id, path: project.path })
   biblioByProject[id] = await window.api.biblio.tree(project.path)
-  loadedProjects[id] = true
+  loadedProjects[layout.id] = true
+}
+
+const linking = ref<{ anchor: Project; sibling: Project } | null>(null)
+
+function openLink(anchorId: string, siblingId: string): void {
+  const anchor = projects.value.find((p) => p.id === anchorId)
+  const sibling = projects.value.find((p) => p.id === siblingId)
+  if (anchor && sibling) linking.value = { anchor, sibling }
+}
+
+async function onLinked(list: Project[]): Promise<void> {
+  linking.value = null
+  await onGroupsChanged(list)
+}
+
+// lgrassd leaves the group first, resetting every working project on the leaving projects; then their own tabs
+// return to their layouts, still running. Returns lgrassd's refusal, which the switcher shows on the row, or null.
+async function leaveGroup(
+  anchorId: string,
+  siblingIds: string[],
+  dissolve: boolean
+): Promise<string | null> {
+  const anchor = projects.value.find((p) => p.id === anchorId)
+  if (!anchor) return 'The group is no longer registered.'
+  const result = dissolve
+    ? await window.api.projects.dissolve(anchorId)
+    : await window.api.projects.unlink(siblingIds[0])
+  if (!result.ok) return result.error
+  for (const id of siblingIds) {
+    const sibling = projects.value.find((p) => p.id === id)
+    if (!sibling) continue
+    await decoupleProjectTabs(
+      { id: anchor.id, path: anchor.path },
+      { id: sibling.id, path: sibling.path }
+    )
+  }
+  await onGroupsChanged(result.projects)
+  return null
+}
+
+// Decouples a sibling, or dissolves the group when given its anchor.
+function leave(projectId: string): Promise<string | null> {
+  const group = groupOf(projects.value, projectId)
+  if (!group) return Promise.resolve('The project is not linked any more.')
+  if (group.anchor.id !== projectId) return leaveGroup(group.anchor.id, [projectId], false)
+  const siblings = siblingsOf(projects.value, projectId).map((p) => p.id)
+  return leaveGroup(projectId, siblings, true)
+}
+
+// After a link, decouple or dissolve: the registry changed, and the open project may now work in another layout.
+async function onGroupsChanged(list: Project[]): Promise<void> {
+  setProjects(await withAssignedHues(list))
+  if (activeProjectId.value) await selectProject(activeProjectId.value)
 }
 
 registerCenterHost({
@@ -114,7 +189,7 @@ async function answerTrust(trusted: boolean): Promise<void> {
   try {
     const updated = await window.api.projects.setTrust(project.id, trusted)
     if (updated) {
-      projects.value = projects.value.map((p) => (p.id === updated.id ? updated : p))
+      setProjects(projects.value.map((p) => (p.id === updated.id ? updated : p)))
     }
   } finally {
     trustBusy.value = false
@@ -125,7 +200,7 @@ async function answerTrust(trusted: boolean): Promise<void> {
 // Main refuses a delete while any shell runs for the project, so nothing of it is live here. Its in-memory workspace
 // stays, so adding the folder back in this session restores it as it was.
 function onProjectDeleted(id: string): void {
-  projects.value = projects.value.filter((p) => p.id !== id)
+  setProjects(projects.value.filter((p) => p.id !== id))
   delete loadedProjects[id]
   delete biblioByProject[id]
   if (trustPrompt.value?.id === id) trustPrompt.value = null
@@ -137,8 +212,10 @@ function onProjectDeleted(id: string): void {
 async function addProject(): Promise<void> {
   const project = await window.api.projects.add()
   if (!project) return
-  if (!projects.value.find((p) => p.id === project.id)) projects.value.push(project)
-  projects.value = await withAssignedHues(projects.value)
+  const listed = projects.value.find((p) => p.id === project.id)
+    ? projects.value
+    : [...projects.value, project]
+  setProjects(await withAssignedHues(listed))
   await selectProject(project.id)
 }
 
@@ -167,6 +244,11 @@ let unsubscribeClosing: (() => void) | undefined
 
 onMounted(() => {
   void restoreUiState()
+  watchWorking(() =>
+    layoutProject.value && groupOf(projects.value, layoutProject.value.id)
+      ? shellTabIds(layoutProject.value.id)
+      : []
+  )
   void loadAccounts()
   startUsagePolling()
   startContextFeed()
@@ -197,9 +279,11 @@ onBeforeUnmount(() => {
           <ProjectSwitcher
             :projects="projects"
             :active-project-id="activeProjectId"
+            :leave="leave"
             @select="selectProject"
             @add="addProject"
             @deleted="onProjectDeleted"
+            @link="openLink"
           />
         </span>
       </template>
@@ -209,10 +293,15 @@ onBeforeUnmount(() => {
     </HeaderBar>
 
     <div class="body-row">
-      <ProjectSidebar :project="activeRef" :tree="biblioTree" @refresh-biblio="refreshBiblio" />
+      <ProjectSidebar
+        :project="activeRef"
+        :layout="layoutRef"
+        :tree="biblioTree"
+        @refresh-biblio="refreshBiblio"
+      />
 
-      <div v-if="activeRef && loadedProjects[activeRef.id]" class="main">
-        <WorkspaceView :project="activeRef" />
+      <div v-if="layoutRef && loadedProjects[layoutRef.id]" class="main">
+        <WorkspaceView :project="layoutRef" />
       </div>
 
       <div v-else-if="!activeProject" class="main">
@@ -238,6 +327,13 @@ onBeforeUnmount(() => {
     <WorkgroupJoinModal />
     <ZoomIndicator />
     <SetupLayer />
+    <LinkDialog
+      v-if="linking"
+      :anchor="linking.anchor"
+      :sibling="linking.sibling"
+      @close="linking = null"
+      @linked="onLinked"
+    />
     <ProjectTrustModal
       v-if="trustPrompt"
       :project="trustPrompt"

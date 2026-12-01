@@ -34,7 +34,7 @@ func cmdTipsAdd(args []string) {
 		fmt.Fprintln(os.Stderr, `usage: lgrass tips add "<message>"`)
 		os.Exit(1)
 	}
-	proj := currentProject()
+	proj := launchProject()
 	store, err := session.Open(session.DBPath(), proj.ID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -51,7 +51,7 @@ func cmdTipsAdd(args []string) {
 }
 
 func cmdTipsList(args []string) {
-	proj := currentProject()
+	proj := launchProject()
 	store, err := session.Open(session.DBPath(), proj.ID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -84,7 +84,7 @@ func cmdTipsRemove(args []string) {
 		os.Exit(1)
 	}
 
-	proj := currentProject()
+	proj := launchProject()
 	store, err := session.Open(session.DBPath(), proj.ID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

@@ -48,6 +48,7 @@ import type {
   PtyExitPayload,
   Project,
   ProjectDeleteResult,
+  ProjectGroupResult,
   UiState,
   ThemeSetting,
   BiblioOpsResult,
@@ -244,6 +245,15 @@ interface Api {
     home: () => Promise<string>
     liveShells: () => Promise<Record<string, number>>
     delete: (id: string) => Promise<ProjectDeleteResult | null>
+    link: (anchorId: string, siblingId: string) => Promise<ProjectGroupResult>
+    unlink: (siblingId: string) => Promise<ProjectGroupResult>
+    dissolve: (anchorId: string) => Promise<ProjectGroupResult>
+    // Tells lgrassd which project of its group the human is on.
+    focus: (projectId: string) => Promise<void>
+    // Tab id to working project id, for the given tabs working away from their launch project.
+    working: (tabIds: string[]) => Promise<Record<string, string>>
+    // Tab id to the slug of the task it owns in the project's scratchpad, over its whole group.
+    owners: (projectId: string) => Promise<Record<string, string>>
   }
   tabSessions: {
     list: (projectPath: string) => Promise<Record<string, string>>

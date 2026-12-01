@@ -6,6 +6,7 @@ import {
   AppActivity,
   AppBanner,
   AppButton,
+  AppCapsule,
   AppConfirmButton,
   AppIcon,
   AppIconButton,
@@ -53,6 +54,7 @@ import {
   placeTab,
   reorganizePane,
   staleTabsInPane,
+  tabProjectRef,
   tabBand,
   type ProjectRef
 } from '../workspace'
@@ -78,6 +80,8 @@ import type { UsageWindow, WorkgroupInfo } from '../../../preload/types'
 import type { DropZone, EdgeZone } from '../layoutTree'
 import { currentTabDrag, startTabDrag } from '../tabDrag'
 import { tabActivity } from '../tabStates'
+import { workingProjectOf } from '../workingProjects'
+import { projectHue } from '../projectHues'
 import type { WorkspaceLayoutNode, WorkspaceTab } from '../../../preload/types'
 
 type Leaf = Extract<WorkspaceLayoutNode, { type: 'leaf' }>
@@ -93,13 +97,24 @@ const EDGE_RATIO = 0.25
 
 const activeTab = computed(() => props.leaf.tabs.find((t) => t.id === props.leaf.activeTabId))
 
+// A tab kept from a linked sibling, or opened from its panes, reads and keeps its state in that sibling.
 function tabContext(tab: WorkspaceTab): TabContext {
-  return { project: props.project, active: tab.id === props.leaf.activeTabId }
+  return { project: tabProjectRef(props.project, tab), active: tab.id === props.leaf.activeTabId }
+}
+
+function ownerPath(tab: WorkspaceTab): string {
+  return tabProjectRef(props.project, tab).path
 }
 
 const shellGroup = computed(() => {
   const active = props.leaf.tabs.find((tab) => tab.id === props.leaf.activeTabId)
   return active?.kind === 'shell' ? tabBand(props.project.id, active) : null
+})
+
+// Shown only while the tab works on a linked project other than the one it launched in.
+const shellWorking = computed(() => {
+  const active = props.leaf.tabs.find((tab) => tab.id === props.leaf.activeTabId)
+  return active?.kind === 'shell' ? workingProjectOf(active.id) : undefined
 })
 
 const shellAccount = computed(() => {
@@ -458,7 +473,7 @@ function dismissReminder(key: string): void {
 const closeReminders = computed((): CloseReminder[] => {
   const tab = activeTab.value
   if (tab?.kind !== 'shell') return []
-  const reminder = closeReminderFor(props.project.path, tab.id, ageNow.value)
+  const reminder = closeReminderFor(ownerPath(tab), tab.id, ageNow.value)
   if (!reminder || dismissedReminders.value.has(reminderKey('close', reminder))) return []
   return [reminder]
 })
@@ -467,7 +482,7 @@ const closeReminders = computed((): CloseReminder[] => {
 const idleReminders = computed((): IdleTaskReminder[] => {
   const tab = activeTab.value
   if (tab?.kind !== 'shell') return []
-  const reminder = idleTaskReminderFor(props.project.path, tab.id, ageNow.value)
+  const reminder = idleTaskReminderFor(ownerPath(tab), tab.id, ageNow.value)
   if (!reminder || dismissedReminders.value.has(reminderKey('idle', reminder))) return []
   return [reminder]
 })
@@ -476,7 +491,7 @@ const idleReminders = computed((): IdleTaskReminder[] => {
 const largeIdleReminders = computed((): LargeIdleReminder[] => {
   const tab = activeTab.value
   if (tab?.kind !== 'shell') return []
-  const reminder = largeIdleReminderFor(props.project.path, tab.id, ageNow.value)
+  const reminder = largeIdleReminderFor(ownerPath(tab), tab.id, ageNow.value)
   if (!reminder || dismissedReminders.value.has(reminderKey('large', { ...reminder, task: '' })))
     return []
   return [reminder]
@@ -535,7 +550,7 @@ const assumedCold = computed(() => {
   if (tab?.kind !== 'shell' || !coldAssumed(tab.id)) return null
   const context = contextStore.tabs[tab.id]
   if (!context) return null
-  const task = taskOfTab(props.project.path, tab.id)
+  const task = taskOfTab(ownerPath(tab), tab.id)
   const parts: NamePart[] = [
     { text: 'This tab' },
     {
@@ -884,7 +899,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      v-if="shellGroup || shellAccount || shellUsage || shellContext || shellTurns"
+      v-if="shellGroup || shellWorking || shellAccount || shellUsage || shellContext || shellTurns"
       class="group-strip"
     >
       <span v-if="shellAccount" class="strip-item" :title="`Account: ${shellAccount}`">
@@ -903,6 +918,14 @@ onBeforeUnmount(() => {
           </svg>
           {{ shellGroup.groupName }}
         </span>
+      </span>
+      <span v-if="shellWorking" class="strip-item" :title="`Working on ${shellWorking.name}`">
+        Working on
+        <AppCapsule
+          class="strip-capsule"
+          :label="shellWorking.name"
+          :hue="projectHue(shellWorking)"
+        />
       </span>
       <span v-if="shellUsage" class="strip-item" :title="shellUsage.title">
         <StripIcon name="usage" />

@@ -37,7 +37,13 @@ export interface Project {
   trusted?: boolean
   // Assigned once by the renderer from the design-system palette, so the project keeps its color.
   hue?: string
+  // Set on a sibling: the id of its group's anchor, where every new tab of the group launches.
+  anchor?: string
 }
+
+// The outcome of an lgrassd project call that changes the registry; error is lgrassd's own refusal.
+export type ProjectGroupResult =
+  { ok: true; projects: Project[]; resetTabs: string[] } | { ok: false; error: string }
 
 // A refused delete names how many shells still run for the project.
 export type ProjectDeleteResult = { ok: true } | { ok: false; liveShells: number }
@@ -1069,13 +1075,16 @@ export interface ResterClientRunSummary extends Omit<ResterClientRun, 'result'> 
   bytes: number
 }
 
+// projectId names the project a tab's content and tab-owned state belong to when that is not the layout's own
+// project: a linked sibling's document, diff or history opened in the anchor's layout, or a sibling's tab kept at
+// link. Absent means the layout's project.
 export type WorkspaceTab =
-  | { id: string; kind: 'doc'; path: string }
+  | { id: string; kind: 'doc'; path: string; projectId?: string }
   // A project file opened read-only from the explorer; path is project-relative.
-  | { id: string; kind: 'file'; path: string }
-  | { id: string; kind: 'diff'; path: string }
-  | { id: string; kind: 'conflict'; path: string }
-  | { id: string; kind: 'history' }
+  | { id: string; kind: 'file'; path: string; projectId?: string }
+  | { id: string; kind: 'diff'; path: string; projectId?: string }
+  | { id: string; kind: 'conflict'; path: string; projectId?: string }
+  | { id: string; kind: 'history'; projectId?: string }
   | { id: string; kind: 'connector' }
   | { id: string; kind: 'web'; shellTabId: string }
   | { id: string; kind: 'workgroup'; groupId: number }
@@ -1091,6 +1100,7 @@ export type WorkspaceTab =
       cwd?: string
       account?: string
       thinker?: boolean
+      projectId?: string
     }
 
 export type WorkspaceLayoutNode =

@@ -67,7 +67,7 @@ func cmdWorkgroupCreate(args []string) {
 		fail(err)
 	}
 	leaderVendor, _ := store.VendorForTab(tabID)
-	proj := currentProject()
+	proj := launchProject()
 
 	members := make([]workgroup.SpawnMember, len(cfg.Thinkers))
 	for i, c := range cfg.Thinkers {
@@ -161,7 +161,7 @@ func cmdWorkgroupAdd(args []string) {
 			Skills:   c.RequiredSkills(),
 		}
 	}
-	req := workgroup.Request{ProjectPath: currentProject().Path, LeaderTabID: tabID, LeaderLabel: me.Label, GroupName: group.Name, GroupID: group.ID, ExistingMembers: labels, Members: members}
+	req := workgroup.Request{ProjectPath: launchProject().Path, LeaderTabID: tabID, LeaderLabel: me.Label, GroupName: group.Name, GroupID: group.ID, ExistingMembers: labels, Members: members}
 
 	fmt.Println("lgrass: waiting for the human to approve the new thinkers in the lemongrass app.")
 	answer, err := workgroup.Propose(workgroup.AppSocketPath(), req)
@@ -216,7 +216,7 @@ func cmdWorkgroupJoin(args []string) {
 	if err != nil {
 		fail(err)
 	}
-	if grant.ProjectPath != currentProject().Path {
+	if grant.ProjectPath != launchProject().Path {
 		fmt.Fprintln(os.Stderr, "lgrass workgroup: the approved join belongs to another project")
 		os.Exit(1)
 	}

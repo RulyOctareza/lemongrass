@@ -74,6 +74,10 @@ export interface DocEntry {
 
 interface Workspace {
   layout: WorkspaceLayoutState
+}
+
+// Open documents per project, apart from layouts: a linked sibling's documents sit in the anchor's layout.
+interface Contents {
   docs: Record<string, DocEntry>
   // Project files open in 'file' tabs, by project-relative path. Kept apart from docs, whose paths
   // are relative to biblio/, so the same relative path in both never shares an entry.
@@ -115,13 +119,75 @@ export const shellPicker = reactive<{
 })
 
 const workspaces = reactive<Record<string, Workspace>>({})
+const contents = reactive<Record<string, Contents>>({})
+// Layout projects only: a linked sibling never loads a layout of its own.
 const projectRefs = new Map<string, ProjectRef>()
 const initPromises = new Map<string, Promise<void>>()
 const docSaveTimers = new Map<string, ReturnType<typeof setTimeout>>()
 const layoutSaveTimers = new Map<string, ReturnType<typeof setTimeout>>()
+// Every registered project, for resolving a tab's projectId to its folder.
+const knownProjects = new Map<string, ProjectRef>()
+// A linked sibling's id to its anchor's. The group works in the anchor's layout, so every layout operation asked
+// of a sibling lands there, while documents and tab-owned state stay with the project they belong to.
+const layoutAliases = reactive<Record<string, string>>({})
+
+export interface GroupedProject {
+  id: string
+  path: string
+  anchor?: string
+}
+
+export function setProjectGroups(projects: GroupedProject[]): void {
+  knownProjects.clear()
+  for (const p of projects) knownProjects.set(p.id, { id: p.id, path: p.path })
+  for (const id of Object.keys(layoutAliases)) delete layoutAliases[id]
+  for (const p of projects) {
+    if (p.anchor && p.anchor !== p.id && knownProjects.has(p.anchor)) layoutAliases[p.id] = p.anchor
+  }
+}
+
+// The project whose layout a project works in: its anchor while linked, else itself.
+export function layoutIdOf(projectId: string): string {
+  return layoutAliases[projectId] ?? projectId
+}
+
+function layoutRefOf(project: ProjectRef): ProjectRef {
+  const id = layoutIdOf(project.id)
+  return projectRefs.get(id) ?? knownProjects.get(id) ?? project
+}
 
 export function workspaceOf(projectId: string): Workspace | undefined {
-  return workspaces[projectId]
+  return workspaces[layoutIdOf(projectId)]
+}
+
+export function documentsOf(projectId: string): Contents | undefined {
+  return contents[projectId]
+}
+
+function contentOf(projectId: string): Contents {
+  if (!contents[projectId]) contents[projectId] = { docs: {}, files: {} }
+  return contents[projectId]
+}
+
+// The project a tab in a layout belongs to.
+export function tabProjectId(layoutId: string, tab: WorkspaceTab): string {
+  return ('projectId' in tab && tab.projectId) || layoutId
+}
+
+// The project a tab's content and tab-owned state belong to, from any project working in the tab's layout.
+export function tabProjectRef(project: ProjectRef, tab: WorkspaceTab): ProjectRef {
+  const layout = layoutRefOf(project)
+  const id = tabProjectId(layout.id, tab)
+  return id === layout.id ? layout : (knownProjects.get(id) ?? layout)
+}
+
+function belongs(project: ProjectRef, tab: WorkspaceTab): boolean {
+  return tabProjectId(layoutIdOf(project.id), tab) === project.id
+}
+
+// A tab opened from a sibling's panes names the sibling, since it sits in the anchor's layout.
+function ownedBy<T extends WorkspaceTab>(project: ProjectRef, tab: T): T {
+  return layoutIdOf(project.id) === project.id ? tab : { ...tab, projectId: project.id }
 }
 
 export function isMarkdownPath(path: string): boolean {
@@ -202,7 +268,7 @@ function newWebTab(shellTabId: string): WebTab {
 }
 
 function tabsOf(projectId: string): WorkspaceTab[] {
-  return tree.allLeaves(workspaces[projectId].layout.root).flatMap((leaf) => leaf.tabs)
+  return tree.allLeaves(workspaces[layoutIdOf(projectId)].layout.root).flatMap((leaf) => leaf.tabs)
 }
 
 function newShellTab(project: ProjectRef, agent: ShellAgent, account?: string): ShellTab {
@@ -214,7 +280,8 @@ function newShellTab(project: ProjectRef, agent: ShellAgent, account?: string): 
     kind: 'shell',
     label: `${agent.label} ${count + 1}`,
     command: agent.command,
-    cwd: project.path,
+    // Every new tab of a group launches at the anchor, so the group shares one prompt cache entry.
+    cwd: layoutRefOf(project).path,
     ...(account ? { account } : {})
   }
 }
@@ -259,18 +326,30 @@ export function confirmShellPicker(agentId?: string): void {
   openInNewShellWithAgent(placement.project, placement.paneId, placement.tabId, agent, account)
 }
 
+// Every open tab that belongs to a project, in whichever layout it sits.
+function tabsOwnedBy(projectId: string): WorkspaceTab[] {
+  return Object.entries(workspaces).flatMap(([layoutId, workspace]) =>
+    tree
+      .allLeaves(workspace.layout.root)
+      .flatMap((leaf) => leaf.tabs)
+      .filter((tab) => tabProjectId(layoutId, tab) === projectId)
+  )
+}
+
 function openPaths(projectId: string): string[] {
-  const paths = tabsOf(projectId).flatMap((tab) => (tab.kind === 'doc' ? [tab.path] : []))
+  const paths = tabsOwnedBy(projectId).flatMap((tab) => (tab.kind === 'doc' ? [tab.path] : []))
   return [...new Set(paths)]
 }
 
 function openFilePaths(projectId: string): string[] {
-  const paths = tabsOf(projectId).flatMap((tab) => (tab.kind === 'file' ? [tab.path] : []))
+  const paths = tabsOwnedBy(projectId).flatMap((tab) => (tab.kind === 'file' ? [tab.path] : []))
   return [...new Set(paths)]
 }
 
 export function isTabOpen(projectId: string, tabId: string): boolean {
-  return workspaces[projectId] ? tabsOf(projectId).some((tab) => tab.id === tabId) : false
+  return workspaces[layoutIdOf(projectId)]
+    ? tabsOf(projectId).some((tab) => tab.id === tabId)
+    : false
 }
 
 // The open shell tab with this id in any loaded project, for asks and events that name a tab only by its id.
@@ -287,18 +366,18 @@ export function shellTabById(tabId: string): { project: ProjectRef; tab: ShellTa
 }
 
 export function focusTab(project: ProjectRef, tabId: string): void {
-  const root = workspaces[project.id]?.layout.root ?? null
+  const root = workspaces[layoutIdOf(project.id)]?.layout.root ?? null
   const leaf = tree.findLeafByTab(root, tabId)
   if (root && leaf) commit(project, tree.setActiveTab(root, leaf.id, tabId), leaf.id)
 }
 
 export function groupColorOf(projectId: string, groupId: number): GroupColor {
-  const chosen = workspaces[projectId]?.layout.groupColors?.[String(groupId)]
+  const chosen = workspaces[layoutIdOf(projectId)]?.layout.groupColors?.[String(groupId)]
   return isGroupColor(chosen) ? chosen : defaultGroupColor(groupId)
 }
 
 export function setGroupColor(projectId: string, groupId: number, color: GroupColor): void {
-  const layout = workspaces[projectId]?.layout
+  const layout = workspaces[layoutIdOf(projectId)]?.layout
   if (!layout) return
   layout.groupColors = { ...layout.groupColors, [String(groupId)]: color }
 }
@@ -320,24 +399,32 @@ export function tabBand(projectId: string, tab: WorkspaceTab): TabBand | null {
 }
 
 export function focusedWorkgroupId(projectId: string): number | null {
-  const layout = workspaces[projectId]?.layout
+  const layout = workspaces[layoutIdOf(projectId)]?.layout
   if (!layout) return null
   const leaf = tree.findLeaf(layout.root, layout.focusedPaneId)
   const tab = leaf?.tabs.find((t) => t.id === leaf.activeTabId)
   return tab?.kind === 'workgroup' ? tab.groupId : null
 }
 
+export function shellTabIds(projectId: string): string[] {
+  return workspaces[layoutIdOf(projectId)]
+    ? tabsOf(projectId).flatMap((t) => (t.kind === 'shell' ? [t.id] : []))
+    : []
+}
+
 export function liveShellCount(projectId: string): number {
-  return workspaces[projectId] ? tabsOf(projectId).filter((t) => t.kind === 'shell').length : 0
+  return workspaces[layoutIdOf(projectId)]
+    ? tabsOf(projectId).filter((t) => t.kind === 'shell').length
+    : 0
 }
 
 export function docTabCount(projectId: string): number {
-  return workspaces[projectId] ? tabsOf(projectId).filter(isDocumentTab).length : 0
+  return workspaces[layoutIdOf(projectId)] ? tabsOf(projectId).filter(isDocumentTab).length : 0
 }
 
 async function loadDoc(project: ProjectRef, path: string, force = false): Promise<void> {
-  const workspace = workspaces[project.id]
-  const existing = workspace.docs[path]
+  const docs = contentOf(project.id).docs
+  const existing = docs[path]
   if (existing?.status === 'ready' && !force) return
   if (existing?.status === 'ready' && existing.editable) {
     const raw = await window.api.biblio.read(project.path, path)
@@ -351,7 +438,7 @@ async function loadDoc(project: ProjectRef, path: string, force = false): Promis
 
   const editable = isEditablePath(path)
   if (!existing) {
-    workspace.docs[path] = {
+    docs[path] = {
       kind: 'markdown',
       editable,
       content: '',
@@ -366,7 +453,7 @@ async function loadDoc(project: ProjectRef, path: string, force = false): Promis
     return
   }
   const raw = await window.api.biblio.read(project.path, path)
-  const entry = workspaces[project.id]?.docs[path]
+  const entry = contents[project.id]?.docs[path]
   if (!entry) return
   if (raw === null) {
     entry.status = 'missing'
@@ -381,7 +468,7 @@ async function loadDoc(project: ProjectRef, path: string, force = false): Promis
 
 async function loadFile(project: ProjectRef, path: string): Promise<void> {
   const result = await window.api.biblio.readFile(project.path, path)
-  const entry = workspaces[project.id]?.docs[path]
+  const entry = contents[project.id]?.docs[path]
   if (!entry) return
   if (result === null) {
     entry.status = 'missing'
@@ -397,7 +484,7 @@ function markMissing(project: ProjectRef, path: string): void {
   const key = `${project.id}:${path}`
   clearTimeout(docSaveTimers.get(key))
   docSaveTimers.delete(key)
-  const doc = workspaces[project.id]?.docs[path]
+  const doc = contents[project.id]?.docs[path]
   if (doc) doc.status = 'missing'
 }
 
@@ -407,14 +494,14 @@ async function flushDoc(project: ProjectRef, path: string): Promise<void> {
   if (!timer) return
   clearTimeout(timer)
   docSaveTimers.delete(key)
-  const doc = workspaces[project.id]?.docs[path]
+  const doc = contents[project.id]?.docs[path]
   if (!doc || doc.status !== 'ready') return
 
   // The file may have changed on disk since we last synced it -- another
   // pane or a model writing to the same scratchpad file. Saving our buffer
   // in that case would silently discard that write, so disk wins instead.
   const onDisk = await window.api.biblio.read(project.path, path)
-  const current = workspaces[project.id]?.docs[path]
+  const current = contents[project.id]?.docs[path]
   if (!current) return
   if (onDisk === null) {
     markMissing(project, path)
@@ -432,7 +519,7 @@ async function flushDoc(project: ProjectRef, path: string): Promise<void> {
 }
 
 export function editDoc(project: ProjectRef, path: string, value: string): void {
-  const doc = workspaces[project.id]?.docs[path]
+  const doc = contents[project.id]?.docs[path]
   if (!doc || doc.content === value) return
   doc.content = value
   const key = `${project.id}:${path}`
@@ -445,10 +532,13 @@ export function editDoc(project: ProjectRef, path: string, value: string): void 
 
 function scheduleLayoutSave(projectId: string): void {
   clearTimeout(layoutSaveTimers.get(projectId))
+  // A sibling's own layout stays as it was saved at link while the group works in the anchor's.
+  if (layoutAliases[projectId] || !workspaces[projectId]) return
   layoutSaveTimers.set(
     projectId,
     setTimeout(() => {
-      const layout = workspaces[projectId].layout
+      const layout = workspaces[projectId]?.layout
+      if (!layout) return
       window.api.workspaceLayouts.save(
         projectId,
         layout.root || Object.keys(layout.groupColors ?? {}).length
@@ -459,22 +549,26 @@ function scheduleLayoutSave(projectId: string): void {
   )
 }
 
-function pruneDocs(project: ProjectRef): void {
-  const workspace = workspaces[project.id]
-  const used = new Set(openPaths(project.id))
-  for (const path of Object.keys(workspace.docs)) {
-    if (used.has(path)) continue
-    flushDoc(project, path)
-    delete workspace.docs[path]
-  }
-  const usedFiles = new Set(openFilePaths(project.id))
-  for (const path of Object.keys(workspace.files)) {
-    if (!usedFiles.has(path)) delete workspace.files[path]
+// Drops documents no tab in any layout shows, so a sibling's documents survive as long as the anchor's layout
+// shows them.
+function pruneDocs(): void {
+  for (const [projectId, content] of Object.entries(contents)) {
+    const project = knownProjects.get(projectId) ?? projectRefs.get(projectId)
+    const used = new Set(openPaths(projectId))
+    for (const path of Object.keys(content.docs)) {
+      if (used.has(path)) continue
+      if (project) flushDoc(project, path)
+      delete content.docs[path]
+    }
+    const usedFiles = new Set(openFilePaths(projectId))
+    for (const path of Object.keys(content.files)) {
+      if (!usedFiles.has(path)) delete content.files[path]
+    }
   }
 }
 
 function recencyOf(projectId: string): Record<string, TabRecency> {
-  const layout = workspaces[projectId].layout
+  const layout = workspaces[layoutIdOf(projectId)].layout
   if (!layout.recency) layout.recency = {}
   return layout.recency
 }
@@ -500,23 +594,23 @@ function commit(
   root: tree.LayoutNode<WorkspaceTab> | null,
   focusPaneId?: string | null
 ): void {
-  const layout = workspaces[project.id].layout
-  stampSeen(project.id, layout.root, root)
+  const layout = workspaces[layoutIdOf(project.id)].layout
+  stampSeen(layoutIdOf(project.id), layout.root, root)
   layout.root = root
   if (focusPaneId !== undefined) layout.focusedPaneId = focusPaneId
   const leaves = tree.allLeaves(root)
   if (!leaves.some((leaf) => leaf.id === layout.focusedPaneId)) {
     layout.focusedPaneId = leaves[0]?.id ?? null
   }
-  pruneDocs(project)
+  pruneDocs()
 }
 
 async function refreshDocs(project: ProjectRef): Promise<void> {
-  const workspace = workspaces[project.id]
-  const paths = new Set([...openPaths(project.id), ...Object.keys(workspace.docs)])
+  const paths = new Set([...openPaths(project.id), ...Object.keys(contentOf(project.id).docs)])
   await Promise.all([...paths].map((path) => loadDoc(project, path, true)))
 }
 
+// A shell kept from a linked sibling keeps its session in the sibling's store, where it registered at launch.
 async function restoreShellSessions(
   project: ProjectRef,
   root: tree.LayoutNode<WorkspaceTab> | null
@@ -525,9 +619,14 @@ async function restoreShellSessions(
     .allLeaves(root)
     .flatMap((leaf) => leaf.tabs)
     .filter((tab): tab is ShellTab => tab.kind === 'shell')
-  const sessions = await window.api.tabSessions.list(project.path)
+  const paths = [...new Set(shellTabs.map((tab) => tabProjectRef(project, tab).path))]
+  const sessionsByPath = new Map(
+    await Promise.all(
+      paths.map(async (path) => [path, await window.api.tabSessions.list(path)] as const)
+    )
+  )
   for (const tab of shellTabs) {
-    const sessionId = sessions[tab.id]
+    const sessionId = sessionsByPath.get(tabProjectRef(project, tab).path)?.[tab.id]
     const args = sessionId ? resumeArgs(tab.command, sessionId) : null
     if (args) setShellResume(tab.id, args)
     const held = takeHeldArgs(tab.id)
@@ -548,43 +647,74 @@ function withKnownKinds(
   return next
 }
 
+const layoutWatchers = new Map<string, () => void>()
+
+// Loads a layout project's saved layout. A tab kept from a linked sibling registered in the sibling's store, so
+// that store is cleared too; a sibling never loads a layout of its own while linked, so nothing else clears it.
 async function init(project: ProjectRef): Promise<void> {
   subscribeFileChanges()
   const saved = await window.api.workspaceLayouts.load(project.id)
   const savedRoot = withKnownKinds(saved?.root ?? null)
-  await window.api.tabSessions.clear(project.path)
+  const storePaths = new Set([project.path])
+  for (const tab of tree.allLeaves(savedRoot).flatMap((leaf) => leaf.tabs)) {
+    if (tab.kind === 'shell') storePaths.add(tabProjectRef(project, tab).path)
+  }
+  await Promise.all([...storePaths].map((path) => window.api.tabSessions.clear(path)))
   await restoreShellSessions(project, savedRoot)
-  workspaces[project.id] = {
-    layout: {
-      root: savedRoot,
-      focusedPaneId: saved?.focusedPaneId ?? null,
-      groupColors: saved?.groupColors ?? {},
-      recency: saved?.recency ?? {}
-    },
-    docs: {},
-    files: {}
-  }
-  const layout = workspaces[project.id].layout
-  const leaves = tree.allLeaves(layout.root)
-  if (!leaves.some((leaf) => leaf.id === layout.focusedPaneId)) {
-    layout.focusedPaneId = leaves[0]?.id ?? null
-  }
+  adoptLayout(project, {
+    root: savedRoot,
+    focusedPaneId: saved?.focusedPaneId ?? null,
+    groupColors: saved?.groupColors ?? {},
+    recency: saved?.recency ?? {}
+  })
   void refreshTaskOwners(project.path)
+  await loadOpenDocuments(project)
+}
+
+function adoptLayout(project: ProjectRef, layout: WorkspaceLayoutState): void {
+  workspaces[project.id] = { layout }
+  const leaves = tree.allLeaves(layout.root)
+  const adopted = workspaces[project.id].layout
+  if (!leaves.some((leaf) => leaf.id === adopted.focusedPaneId)) {
+    adopted.focusedPaneId = leaves[0]?.id ?? null
+  }
   // Tabs saved before recency was recorded start their clock now rather than counting as stale.
   const recency = recencyOf(project.id)
   const loadedAt = Date.now()
-  for (const tab of tabsOf(project.id)) recency[tab.id] ??= { seenAt: loadedAt }
-  await Promise.all(openPaths(project.id).map((path) => loadDoc(project, path)))
-  await Promise.all(openFilePaths(project.id).map((path) => loadProjectFile(project, path)))
-  watch(
-    () => workspaces[project.id].layout,
-    () => scheduleLayoutSave(project.id),
-    { deep: true }
+  for (const tab of tree.allLeaves(adopted.root).flatMap((leaf) => leaf.tabs)) {
+    recency[tab.id] ??= { seenAt: loadedAt }
+  }
+  layoutWatchers.get(project.id)?.()
+  layoutWatchers.set(
+    project.id,
+    watch(
+      () => workspaces[project.id]?.layout,
+      () => scheduleLayoutSave(project.id),
+      { deep: true }
+    )
   )
 }
 
-// First call loads the saved layout; later calls only refresh documents.
+async function loadOpenDocuments(project: ProjectRef): Promise<void> {
+  const tabs = tree.allLeaves(workspaces[project.id]?.layout.root ?? null).flatMap((l) => l.tabs)
+  await Promise.all(
+    tabs.map((tab) => {
+      const owner = tabProjectRef(project, tab)
+      if (tab.kind === 'doc') return loadDoc(owner, tab.path)
+      if (tab.kind === 'file') return loadProjectFile(owner, tab.path)
+      return Promise.resolve()
+    })
+  )
+}
+
+// First call loads the saved layout; later calls only refresh documents. A linked sibling loads its anchor's
+// layout instead of its own.
 export function ensureLoaded(project: ProjectRef): Promise<void> {
+  const layoutId = layoutIdOf(project.id)
+  if (layoutId !== project.id) {
+    const anchor = projectRefs.get(layoutId) ?? knownProjects.get(layoutId)
+    if (anchor) return ensureLoaded(anchor).then(() => refreshDocs(project))
+  }
   projectRefs.set(project.id, project)
   const existing = initPromises.get(project.id)
   if (existing) return existing.then(() => refreshDocs(project))
@@ -594,16 +724,19 @@ export function ensureLoaded(project: ProjectRef): Promise<void> {
 }
 
 export function refreshReadOnlyDocs(project: ProjectRef): Promise<void> {
+  if (contents[project.id]) return refreshDocs(project)
   const initialized = initPromises.get(project.id)
   return initialized ? initialized.then(() => refreshDocs(project)) : Promise.resolve()
 }
 
 export function activePath(projectId: string): string | null {
-  const layout = workspaces[projectId]?.layout
+  const layout = workspaces[layoutIdOf(projectId)]?.layout
   if (!layout) return null
   const leaf = tree.findLeaf(layout.root, layout.focusedPaneId)
   const tab = leaf?.tabs.find((t) => t.id === leaf.activeTabId)
-  return tab?.kind === 'doc' ? tab.path : null
+  return tab?.kind === 'doc' && tabProjectId(layoutIdOf(projectId), tab) === projectId
+    ? tab.path
+    : null
 }
 
 // Focuses the tab that shows a path, in the focused pane first and otherwise wherever it is, or
@@ -616,10 +749,12 @@ function openPathTab(
   load: () => void,
   split = false
 ): string {
-  const layout = workspaces[project.id].layout
+  const layout = workspaces[layoutIdOf(project.id)].layout
+  const showsHere = (tab: WorkspaceTab): boolean => belongs(project, tab) && shows(tab)
+  const createHere = (): WorkspaceTab => ownedBy(project, create())
   const root = layout.root
   if (!root) {
-    const leaf = tree.createLeaf<WorkspaceTab>([create()])
+    const leaf = tree.createLeaf<WorkspaceTab>([createHere()])
     commit(project, leaf, leaf.id)
     load()
     return leaf.tabs[0].id
@@ -627,20 +762,20 @@ function openPathTab(
   const leaves = tree.allLeaves(root)
   const focused = leaves.find((leaf) => leaf.id === layout.focusedPaneId) ?? leaves[0]
   if (split) {
-    const tab = create()
+    const tab = createHere()
     const next = tree.splitWithTab(root, focused.id, 'right', tab)
     commit(project, next, tree.findLeafByTab(next, tab.id)?.id)
     load()
     return tab.id
   }
-  const hasPath = (leaf: (typeof leaves)[number]): boolean => leaf.tabs.some(shows)
+  const hasPath = (leaf: (typeof leaves)[number]): boolean => leaf.tabs.some(showsHere)
   const holder = hasPath(focused) ? focused : leaves.find(hasPath)
   if (holder) {
-    const tab = holder.tabs.find(shows)!
+    const tab = holder.tabs.find(showsHere)!
     commit(project, tree.setActiveTab(root, holder.id, tab.id), holder.id)
     return tab.id
   }
-  const tab = create()
+  const tab = createHere()
   commit(project, tree.addTab(root, focused.id, tab), focused.id)
   load()
   return tab.id
@@ -693,11 +828,13 @@ export function openSearchHit(
 }
 
 export function activeFilePath(projectId: string): string | null {
-  const layout = workspaces[projectId]?.layout
+  const layout = workspaces[layoutIdOf(projectId)]?.layout
   if (!layout) return null
   const leaf = tree.findLeaf(layout.root, layout.focusedPaneId)
   const tab = leaf?.tabs.find((t) => t.id === leaf.activeTabId)
-  return tab?.kind === 'file' ? tab.path : null
+  return tab?.kind === 'file' && tabProjectId(layoutIdOf(projectId), tab) === projectId
+    ? tab.path
+    : null
 }
 
 // Reads a project file into its entry. A loaded entry is reread only when forced, which the file
@@ -707,12 +844,11 @@ export async function loadProjectFile(
   path: string,
   force = false
 ): Promise<void> {
-  const workspace = workspaces[project.id]
-  if (!workspace) return
-  const existing = workspace.files[path]
+  const files = contentOf(project.id).files
+  const existing = files[path]
   if (existing && existing.status !== 'missing' && !force) return
   if (!existing) {
-    workspace.files[path] = {
+    files[path] = {
       kind: 'text',
       editable: false,
       content: '',
@@ -723,7 +859,7 @@ export async function loadProjectFile(
     }
   }
   const result = await window.api.projectFiles.readFile(project.path, path)
-  const entry = workspaces[project.id]?.files[path]
+  const entry = contents[project.id]?.files[path]
   if (!entry) return
   if (result === null) {
     entry.status = 'missing'
@@ -737,18 +873,16 @@ export async function loadProjectFile(
 
 // Points file tabs at a renamed or moved path, the path itself and anything under it.
 export function retargetFileTabs(project: ProjectRef, from: string, to: string): void {
-  const workspace = workspaces[project.id]
-  if (!workspace) return
   const moved = (path: string): string | null =>
     path === from ? to : path.startsWith(`${from}/`) ? to + path.slice(from.length) : null
-  for (const tab of tabsOf(project.id)) {
+  for (const tab of tabsOwnedBy(project.id)) {
     if (tab.kind !== 'file') continue
     const next = moved(tab.path)
     if (next === null) continue
     tab.path = next
     void loadProjectFile(project, next, true)
   }
-  pruneDocs(project)
+  pruneDocs()
 }
 
 function isAtOrUnder(path: string, prefix: string): boolean {
@@ -758,10 +892,10 @@ function isAtOrUnder(path: string, prefix: string): boolean {
 // Saves pending edits of open biblio docs at or under a path, so a move does not leave an
 // autosave writing to the old location.
 export async function flushDocsUnder(project: ProjectRef, prefix: string): Promise<void> {
-  const workspace = workspaces[project.id]
-  if (!workspace) return
+  const content = contents[project.id]
+  if (!content) return
   await Promise.all(
-    Object.keys(workspace.docs)
+    Object.keys(content.docs)
       .filter((path) => isAtOrUnder(path, prefix))
       .map((path) => flushDoc(project, path))
   )
@@ -770,15 +904,13 @@ export async function flushDocsUnder(project: ProjectRef, prefix: string): Promi
 // The biblio counterpart of retargetFileTabs; paths are biblio-relative. A doc moved into or out
 // of the archive reloads with the editability of its new place.
 export function retargetDocTabs(project: ProjectRef, from: string, to: string): void {
-  const workspace = workspaces[project.id]
-  if (!workspace) return
-  for (const tab of tabsOf(project.id)) {
+  for (const tab of tabsOwnedBy(project.id)) {
     if (tab.kind !== 'doc' || !isAtOrUnder(tab.path, from)) continue
     const next = to + tab.path.slice(from.length)
     tab.path = next
     void loadDoc(project, next, true)
   }
-  pruneDocs(project)
+  pruneDocs()
 }
 
 let fileChangesSubscribed = false
@@ -789,9 +921,9 @@ function subscribeFileChanges(): void {
   fileChangesSubscribed = true
   window.api.projectFiles.onChanged((change) => {
     const project = projectRefByPath(change.projectPath)
-    const workspace = project && workspaces[project.id]
-    if (!workspace) return
-    for (const path of Object.keys(workspace.files)) {
+    const content = project && contents[project.id]
+    if (!content) return
+    for (const path of Object.keys(content.files)) {
       const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''
       if (dir === change.dir) void loadProjectFile(project, path, true)
     }
@@ -799,55 +931,70 @@ function subscribeFileChanges(): void {
 }
 
 export function activeDiffPath(projectId: string): string | null {
-  const layout = workspaces[projectId]?.layout
+  const layout = workspaces[layoutIdOf(projectId)]?.layout
   if (!layout) return null
   const leaf = tree.findLeaf(layout.root, layout.focusedPaneId)
   const tab = leaf?.tabs.find((t) => t.id === leaf.activeTabId)
-  return tab?.kind === 'diff' ? tab.path : null
+  return tab?.kind === 'diff' && tabProjectId(layoutIdOf(projectId), tab) === projectId
+    ? tab.path
+    : null
 }
 
 // One diff tab per project: opening another file retargets the existing tab wherever it lives.
 export function openDiff(project: ProjectRef, path: string): void {
-  const layout = workspaces[project.id].layout
+  const layout = workspaces[layoutIdOf(project.id)].layout
   const root = layout.root
   if (!root) {
-    const leaf = tree.createLeaf<WorkspaceTab>([newDiffTab(path)])
+    const leaf = tree.createLeaf<WorkspaceTab>([ownedBy(project, newDiffTab(path))])
     commit(project, leaf, leaf.id)
     return
   }
   const leaves = tree.allLeaves(root)
   for (const leaf of leaves) {
-    const existing = leaf.tabs.find((tab): tab is DiffTab => tab.kind === 'diff')
+    const existing = leaf.tabs.find(
+      (tab): tab is DiffTab => tab.kind === 'diff' && belongs(project, tab)
+    )
     if (!existing) continue
     existing.path = path
     commit(project, tree.setActiveTab(root, leaf.id, existing.id), leaf.id)
     return
   }
   const focused = leaves.find((leaf) => leaf.id === layout.focusedPaneId) ?? leaves[0]
-  commit(project, tree.addTab(root, focused.id, newDiffTab(path)), focused.id)
+  commit(project, tree.addTab(root, focused.id, ownedBy(project, newDiffTab(path))), focused.id)
 }
 
 // A resolver view saves its draft on unmount only while a conflict tab is still open, so closing
 // the tab drops it.
 export function hasConflictTab(projectId: string): boolean {
-  return !!workspaces[projectId] && tabsOf(projectId).some((tab) => tab.kind === 'conflict')
+  const layoutId = layoutIdOf(projectId)
+  return (
+    !!workspaces[layoutId] &&
+    tabsOf(projectId).some(
+      (tab) => tab.kind === 'conflict' && tabProjectId(layoutId, tab) === projectId
+    )
+  )
 }
 
 export function activeConflictPath(projectId: string): string | null {
-  const layout = workspaces[projectId]?.layout
+  const layout = workspaces[layoutIdOf(projectId)]?.layout
   if (!layout) return null
   const leaf = tree.findLeaf(layout.root, layout.focusedPaneId)
   const tab = leaf?.tabs.find((t) => t.id === leaf.activeTabId)
-  return tab?.kind === 'conflict' ? tab.path : null
+  return tab?.kind === 'conflict' && tabProjectId(layoutIdOf(projectId), tab) === projectId
+    ? tab.path
+    : null
 }
 
 // The open conflict tab and its pane. One tab serves the whole conflict session; a layout saved
 // when every file had its own tab may still hold several, and the first one is used.
 function findConflictTab(
+  project: ProjectRef,
   root: tree.LayoutNode<WorkspaceTab>
 ): { leaf: tree.LayoutLeaf<WorkspaceTab>; tab: ConflictTab } | null {
   for (const leaf of tree.allLeaves(root)) {
-    const tab = leaf.tabs.find((t): t is ConflictTab => t.kind === 'conflict')
+    const tab = leaf.tabs.find(
+      (t): t is ConflictTab => t.kind === 'conflict' && belongs(project, t)
+    )
     if (tab) return { leaf, tab }
   }
   return null
@@ -856,14 +1003,14 @@ function findConflictTab(
 // Shows a file in the conflict tab, which keeps the unsaved middle of every file it showed, and
 // focuses the tab wherever it lives.
 export function openConflict(project: ProjectRef, path: string): void {
-  const layout = workspaces[project.id].layout
+  const layout = workspaces[layoutIdOf(project.id)].layout
   const root = layout.root
   if (!root) {
-    const leaf = tree.createLeaf<WorkspaceTab>([newConflictTab(path)])
+    const leaf = tree.createLeaf<WorkspaceTab>([ownedBy(project, newConflictTab(path))])
     commit(project, leaf, leaf.id)
     return
   }
-  const found = findConflictTab(root)
+  const found = findConflictTab(project, root)
   if (found) {
     found.tab.path = path
     commit(project, tree.setActiveTab(root, found.leaf.id, found.tab.id), found.leaf.id)
@@ -871,12 +1018,12 @@ export function openConflict(project: ProjectRef, path: string): void {
   }
   const leaves = tree.allLeaves(root)
   const focused = leaves.find((leaf) => leaf.id === layout.focusedPaneId) ?? leaves[0]
-  commit(project, tree.addTab(root, focused.id, newConflictTab(path)), focused.id)
+  commit(project, tree.addTab(root, focused.id, ownedBy(project, newConflictTab(path))), focused.id)
 }
 
 // The file picker in the conflict tab's toolbar, which switches the file in place.
 export function setConflictPath(project: ProjectRef, tabId: string, path: string): void {
-  const root = workspaces[project.id]?.layout.root
+  const root = workspaces[layoutIdOf(project.id)]?.layout.root
   if (!root) return
   const tab = tree
     .allLeaves(root)
@@ -891,13 +1038,14 @@ export function setConflictPath(project: ProjectRef, tabId: string, path: string
 // and becomes the active tab of its own pane, or of the model's pane when none is open, and the
 // focused pane, and so the keyboard focus, stay where they are. The human may be typing elsewhere.
 export function openConflictBeside(project: ProjectRef, path: string, besideTabId: string): void {
-  const layout = workspaces[project.id]?.layout
+  const layout = workspaces[layoutIdOf(project.id)]?.layout
   const root = layout?.root
   if (!root) {
-    if (layout) commit(project, tree.createLeaf<WorkspaceTab>([newConflictTab(path)]))
+    if (layout)
+      commit(project, tree.createLeaf<WorkspaceTab>([ownedBy(project, newConflictTab(path))]))
     return
   }
-  const found = findConflictTab(root)
+  const found = findConflictTab(project, root)
   if (found) {
     found.tab.path = path
     commit(project, tree.setActiveTab(root, found.leaf.id, found.tab.id))
@@ -908,38 +1056,39 @@ export function openConflictBeside(project: ProjectRef, path: string, besideTabI
     tree.findLeafByTab(root, besideTabId) ??
     leaves.find((leaf) => leaf.id === layout.focusedPaneId) ??
     leaves[0]
-  commit(project, tree.addTab(root, home.id, newConflictTab(path)))
+  commit(project, tree.addTab(root, home.id, ownedBy(project, newConflictTab(path))))
 }
 
 // The loaded project at a path, for events from main that name a project only by its path.
 export function projectRefByPath(path: string): ProjectRef | null {
   for (const project of projectRefs.values()) if (project.path === path) return project
+  for (const project of knownProjects.values()) if (project.path === path) return project
   return null
 }
 
 // One history tab per project: opening it again focuses the existing tab wherever it lives.
 export function openHistory(project: ProjectRef): void {
-  const layout = workspaces[project.id].layout
+  const layout = workspaces[layoutIdOf(project.id)].layout
   const root = layout.root
   if (!root) {
-    const leaf = tree.createLeaf<WorkspaceTab>([newHistoryTab()])
+    const leaf = tree.createLeaf<WorkspaceTab>([ownedBy(project, newHistoryTab())])
     commit(project, leaf, leaf.id)
     return
   }
   const leaves = tree.allLeaves(root)
   for (const leaf of leaves) {
-    const existing = leaf.tabs.find((tab) => tab.kind === 'history')
+    const existing = leaf.tabs.find((tab) => tab.kind === 'history' && belongs(project, tab))
     if (!existing) continue
     commit(project, tree.setActiveTab(root, leaf.id, existing.id), leaf.id)
     return
   }
   const focused = leaves.find((leaf) => leaf.id === layout.focusedPaneId) ?? leaves[0]
-  commit(project, tree.addTab(root, focused.id, newHistoryTab()), focused.id)
+  commit(project, tree.addTab(root, focused.id, ownedBy(project, newHistoryTab())), focused.id)
 }
 
 // One vault tab per project: opening it again focuses the existing tab wherever it lives.
 export function openVault(project: ProjectRef): void {
-  const layout = workspaces[project.id].layout
+  const layout = workspaces[layoutIdOf(project.id)].layout
   const root = layout.root
   if (!root) {
     const leaf = tree.createLeaf<WorkspaceTab>([newVaultTab()])
@@ -975,7 +1124,7 @@ export function openBehaviorLog(project: ProjectRef): void {
 // Every open adds a new tab, so one server can sit in several panes side by side. A repeat costs
 // no second login: server terminals share the first one's ControlMaster connection.
 export function openSSHServer(project: ProjectRef, alias: string): void {
-  const layout = workspaces[project.id].layout
+  const layout = workspaces[layoutIdOf(project.id)].layout
   const root = layout.root
   const tab = newSSHServerTab(alias)
   if (!root) {
@@ -995,7 +1144,7 @@ export function sshServerTabs(
   projectId: string,
   alias: string
 ): { tabId: string; paneId: string; showing: boolean }[] {
-  const root = workspaces[projectId]?.layout.root ?? null
+  const root = workspaces[layoutIdOf(projectId)]?.layout.root ?? null
   return tree
     .allLeaves(root)
     .flatMap((leaf) =>
@@ -1010,7 +1159,7 @@ function openSingletonTab(
   kind: WorkspaceTab['kind'],
   create: () => WorkspaceTab
 ): void {
-  const layout = workspaces[project.id].layout
+  const layout = workspaces[layoutIdOf(project.id)].layout
   const root = layout.root
   if (!root) {
     const leaf = tree.createLeaf<WorkspaceTab>([create()])
@@ -1030,7 +1179,7 @@ function openSingletonTab(
 
 // One tab per workgroup: opening it again focuses the existing tab wherever it lives.
 export function openWorkgroup(project: ProjectRef, groupId: number): void {
-  const layout = workspaces[project.id].layout
+  const layout = workspaces[layoutIdOf(project.id)].layout
   const root = layout.root
   if (!root) {
     const leaf = tree.createLeaf<WorkspaceTab>([newWorkgroupTab(groupId)])
@@ -1051,7 +1200,7 @@ export function openWorkgroup(project: ProjectRef, groupId: number): void {
 // One web tab per shell tab: opening it again focuses the existing tab wherever it lives,
 // otherwise it opens in a new pane to the right of the shell.
 export function openWeb(project: ProjectRef, paneId: string, shellTabId: string): void {
-  const root = workspaces[project.id].layout.root
+  const root = workspaces[layoutIdOf(project.id)].layout.root
   if (!root) return
   const existing = tree
     .allLeaves(root)
@@ -1076,7 +1225,7 @@ function addShellWithAgent(
   paneId?: string,
   account?: string
 ): void {
-  const layout = workspaces[project.id].layout
+  const layout = workspaces[layoutIdOf(project.id)].layout
   const tab = newShellTab(project, agent, account)
   const root = layout.root
   if (!root) {
@@ -1105,7 +1254,7 @@ function addShellInNewPaneWithAgent(
   agent: ShellAgent,
   account?: string
 ): void {
-  const root = workspaces[project.id].layout.root
+  const root = workspaces[layoutIdOf(project.id)].layout.root
   if (!root) return
   const tab = newShellTab(project, agent, account)
   const next = tree.splitWithTab(root, paneId, zone, tab)
@@ -1124,7 +1273,7 @@ function openInNewShellWithAgent(
   agent: ShellAgent,
   account?: string
 ): void {
-  const root = workspaces[project.id].layout.root
+  const root = workspaces[layoutIdOf(project.id)].layout.root
   const source = tree.findLeaf(root, paneId)?.tabs.find((tab) => tab.id === tabId)
   const path = source ? documentPath(source) : null
   if (!root || path === null) return
@@ -1149,7 +1298,7 @@ function openInNewShellWithAgent(
 // A workgroup member's shell stays open beside the new tab, since closing it would take the member
 // out of its group and the new tab would not join in its place.
 export function openFreshTabOnTask(project: ProjectRef, shellTabId: string, slug: string): void {
-  const root = workspaces[project.id].layout.root
+  const root = workspaces[layoutIdOf(project.id)].layout.root
   const leaf = tree.findLeaf(root, tree.findLeafByTab(root, shellTabId)?.id ?? null)
   const source = leaf?.tabs.find((tab) => tab.id === shellTabId)
   if (!root || !leaf || source?.kind !== 'shell') return
@@ -1170,11 +1319,11 @@ export function openFreshTabOnTask(project: ProjectRef, shellTabId: string, slug
 }
 
 export function focusPane(project: ProjectRef, paneId: string): void {
-  workspaces[project.id].layout.focusedPaneId = paneId
+  workspaces[layoutIdOf(project.id)].layout.focusedPaneId = paneId
 }
 
 export function activateTab(project: ProjectRef, paneId: string, tabId: string): void {
-  const root = workspaces[project.id].layout.root
+  const root = workspaces[layoutIdOf(project.id)].layout.root
   if (!root) return
   commit(project, tree.setActiveTab(root, paneId, tabId), paneId)
   if (tabsOf(project.id).some((tab) => tab.id === tabId && hasTerminal(tab))) {
@@ -1205,16 +1354,17 @@ function discardShell(project: ProjectRef, tabId: string): void {
 }
 
 export function closeTab(project: ProjectRef, paneId: string, tabId: string): void {
-  const root = workspaces[project.id].layout.root
+  const root = workspaces[layoutIdOf(project.id)].layout.root
   if (!root) return
   const tab = tree.findLeaf(root, paneId)?.tabs.find((t) => t.id === tabId)
-  if (tab) discardTerminal(project, tab)
+  if (tab) discardTerminal(tabProjectRef(project, tab), tab)
   commit(project, tree.closeTab(root, paneId, tabId))
 }
 
 export function resizeSplit(project: ProjectRef, splitId: string, sizes: number[]): void {
-  const root = workspaces[project.id].layout.root
-  if (root) workspaces[project.id].layout.root = tree.setSplitSizes(root, splitId, sizes)
+  const root = workspaces[layoutIdOf(project.id)].layout.root
+  if (root)
+    workspaces[layoutIdOf(project.id)].layout.root = tree.setSplitSizes(root, splitId, sizes)
 }
 
 export function placeTab(
@@ -1226,7 +1376,7 @@ export function placeTab(
   duplicate: boolean,
   index?: number
 ): void {
-  const root = workspaces[project.id].layout.root
+  const root = workspaces[layoutIdOf(project.id)].layout.root
   if (!root) return
   const source = tree.findLeaf(root, fromPaneId)?.tabs.find((tab) => tab.id === tabId)
   if (!source || (duplicate && !isDocumentTab(source))) return
@@ -1240,13 +1390,13 @@ function closeMatching(
   matches: (tab: WorkspaceTab) => boolean,
   paneId?: string
 ): void {
-  let root = workspaces[project.id].layout.root
+  let root = workspaces[layoutIdOf(project.id)].layout.root
   if (!root) return
   for (const leaf of tree.allLeaves(root)) {
     if (paneId && leaf.id !== paneId) continue
     for (const tab of leaf.tabs) {
       if (!root || !matches(tab)) continue
-      discardTerminal(project, tab)
+      discardTerminal(tabProjectRef(project, tab), tab)
       root = tree.closeTab(root, leaf.id, tab.id)
     }
   }
@@ -1256,7 +1406,10 @@ function closeMatching(
 export function closeUnder(project: ProjectRef, prefix: string): void {
   closeMatching(
     project,
-    (tab) => tab.kind === 'doc' && (tab.path === prefix || tab.path.startsWith(`${prefix}/`))
+    (tab) =>
+      tab.kind === 'doc' &&
+      belongs(project, tab) &&
+      (tab.path === prefix || tab.path.startsWith(`${prefix}/`))
   )
 }
 
@@ -1282,7 +1435,7 @@ export function closeDocumentsInPane(project: ProjectRef, paneId: string): void 
 
 // The task a tab belongs to: a shell's from the edit log, a scratchpad document's from its path.
 export function taskOfWorkspaceTab(project: ProjectRef, tab: WorkspaceTab): string | null {
-  if (tab.kind === 'shell') return taskOfTab(project.path, tab.id)
+  if (tab.kind === 'shell') return taskOfTab(tabProjectRef(project, tab).path, tab.id)
   if (tab.kind === 'doc') return taskOfDocPath(tab.path)
   if (tab.kind === 'file' && tab.path.startsWith('biblio/')) return taskOfDocPath(tab.path.slice(7))
   return null
@@ -1291,7 +1444,7 @@ export function taskOfWorkspaceTab(project: ProjectRef, tab: WorkspaceTab): stri
 export async function reorganizePane(project: ProjectRef, paneId: string): Promise<void> {
   await refreshTaskOwners(project.path)
   // Read after the refresh, so tabs opened or closed meanwhile are in the order.
-  const root = workspaces[project.id].layout.root
+  const root = workspaces[layoutIdOf(project.id)].layout.root
   const leaf = tree.findLeaf(root, paneId)
   if (!root || !leaf) return
   const recency = recencyOf(project.id)
@@ -1312,14 +1465,14 @@ export async function reorganizePane(project: ProjectRef, paneId: string): Promi
 // the session holding that work; the idle task reminder speaks for it instead. A session with no
 // recorded response, such as a Codex tab, cannot be judged and is left out too.
 export function staleTabsInPane(projectId: string, paneId: string, now: number): WorkspaceTab[] {
-  const leaf = tree.findLeaf(workspaces[projectId]?.layout.root ?? null, paneId)
-  const project = projectRefs.get(projectId)
+  const leaf = tree.findLeaf(workspaces[layoutIdOf(projectId)]?.layout.root ?? null, paneId)
+  const project = projectRefs.get(layoutIdOf(projectId))
   if (!leaf || !project) return []
   const docs = staleTabs(leaf.tabs, leaf.activeTabId, recencyOf(projectId), now, isDocumentTab)
   const sessions = leaf.tabs.filter((tab) => {
     if (tab.kind !== 'shell' || tab.id === leaf.activeTabId) return false
     const seenAt = contextStore.tabs[tab.id]?.seen_at
-    if (!seenAt || taskOfTab(project.path, tab.id)) return false
+    if (!seenAt || taskOfTab(tabProjectRef(project, tab).path, tab.id)) return false
     return now - seenAt * 1000 > STALE_AFTER_MS
   })
   return [...docs, ...sessions]
@@ -1328,6 +1481,153 @@ export function staleTabsInPane(projectId: string, paneId: string, now: number):
 export function closeTabsInPaneById(project: ProjectRef, paneId: string, tabIds: string[]): void {
   const ids = new Set(tabIds)
   closeMatching(project, (tab) => ids.has(tab.id), paneId)
+}
+
+// A project's layout as it stands: in memory when loaded this run, else as last saved.
+async function currentLayout(project: ProjectRef): Promise<WorkspaceLayoutState> {
+  const loaded = workspaces[project.id]?.layout
+  if (loaded) return JSON.parse(JSON.stringify(loaded))
+  const saved = await window.api.workspaceLayouts.load(project.id)
+  return {
+    root: withKnownKinds(saved?.root ?? null),
+    focusedPaneId: saved?.focusedPaneId ?? null,
+    groupColors: saved?.groupColors ?? {},
+    recency: saved?.recency ?? {}
+  }
+}
+
+export interface LinkCandidates {
+  // The tabs of the layout the group works in, and the tabs of the project being linked.
+  anchorTabs: WorkspaceTab[]
+  siblingTabs: WorkspaceTab[]
+  recency: Record<string, TabRecency>
+}
+
+export async function linkCandidates(
+  anchor: ProjectRef,
+  sibling: ProjectRef
+): Promise<LinkCandidates> {
+  await ensureLoaded(anchor)
+  const siblingLayout = await currentLayout(sibling)
+  const tabsIn = (root: tree.LayoutNode<WorkspaceTab> | null): WorkspaceTab[] =>
+    tree.allLeaves(root).flatMap((leaf) => leaf.tabs)
+  return {
+    anchorTabs: tabsIn(workspaces[anchor.id]?.layout.root ?? null),
+    siblingTabs: tabsIn(siblingLayout.root),
+    recency: { ...siblingLayout.recency, ...recencyOf(anchor.id) }
+  }
+}
+
+// Stops a layout's autosave and drops it from memory without saving, so its saved copy stays as it is.
+function dropLayout(projectId: string): void {
+  layoutWatchers.get(projectId)?.()
+  layoutWatchers.delete(projectId)
+  clearTimeout(layoutSaveTimers.get(projectId))
+  layoutSaveTimers.delete(projectId)
+  delete workspaces[projectId]
+  initPromises.delete(projectId)
+  projectRefs.delete(projectId)
+}
+
+function withoutTabs(
+  root: tree.LayoutNode<WorkspaceTab> | null,
+  drop: (tab: WorkspaceTab) => boolean
+): tree.LayoutNode<WorkspaceTab> | null {
+  let next = root
+  for (const leaf of tree.allLeaves(root)) {
+    for (const tab of leaf.tabs) if (next && drop(tab)) next = tree.closeTab(next, leaf.id, tab.id)
+  }
+  return next
+}
+
+// Adds tabs to a layout's focused pane, or to a new pane when the layout has none.
+function appendTabs(
+  layout: WorkspaceLayoutState,
+  tabs: WorkspaceTab[]
+): tree.LayoutNode<WorkspaceTab> | null {
+  if (tabs.length === 0) return layout.root
+  if (!layout.root) return tree.createLeaf<WorkspaceTab>(tabs)
+  const leaves = tree.allLeaves(layout.root)
+  const target = leaves.find((leaf) => leaf.id === layout.focusedPaneId) ?? leaves[0]
+  let next: tree.LayoutNode<WorkspaceTab> = layout.root
+  for (const tab of tabs) next = tree.addTab(next, target.id, tab)
+  return next
+}
+
+// Applies the link dialog after lgrassd linked the projects. Tabs not kept close, ending their sessions. The
+// sibling's kept tabs move into the anchor's layout with their own folder and store, and the sibling's own layout
+// is saved without the closed tabs and then left alone until it decouples.
+export async function linkProjectTabs(
+  anchor: ProjectRef,
+  sibling: ProjectRef,
+  keep: Set<string>
+): Promise<void> {
+  await ensureLoaded(anchor)
+  closeMatching(anchor, (tab) => !keep.has(tab.id))
+  const inMemory = !!workspaces[sibling.id]
+  const siblingLayout = await currentLayout(sibling)
+  const siblingTabs = tree.allLeaves(siblingLayout.root).flatMap((leaf) => leaf.tabs)
+  const kept = siblingTabs.filter((tab) => keep.has(tab.id))
+  for (const tab of siblingTabs) {
+    if (keep.has(tab.id) || !hasTerminal(tab)) continue
+    if (inMemory) discardTerminal(sibling, tab)
+    else if (tab.kind === 'shell') void window.api.tabSessions.forget(sibling.path, tab.id)
+  }
+  // A sibling not loaded this run still holds the previous run's tab rows, which its own load would have cleared.
+  if (!inMemory) await window.api.tabSessions.clear(sibling.path)
+  const keptRoot = withoutTabs(siblingLayout.root, (tab) => !keep.has(tab.id))
+  if (!inMemory) await restoreShellSessions(sibling, keptRoot)
+  window.api.workspaceLayouts.save(sibling.id, { ...siblingLayout, root: keptRoot })
+  dropLayout(sibling.id)
+
+  const moved = kept.map((tab): WorkspaceTab => {
+    const owned = { ...tab, projectId: sibling.id }
+    return owned.kind === 'shell' ? { ...owned, cwd: owned.cwd ?? sibling.path } : owned
+  })
+  const layout = workspaces[anchor.id].layout
+  const recency = recencyOf(anchor.id)
+  for (const tab of moved)
+    recency[tab.id] ??= siblingLayout.recency?.[tab.id] ?? { seenAt: Date.now() }
+  commit(anchor, appendTabs(layout, moved))
+  await loadOpenDocuments(anchor)
+}
+
+// Before lgrassd unlinks a sibling: the tabs that belong to it leave the anchor's layout, still running, and return
+// to the sibling's own layout as it was saved at link. Its shells that closed while linked are dropped from it.
+export async function decoupleProjectTabs(anchor: ProjectRef, sibling: ProjectRef): Promise<void> {
+  const anchorLayout = workspaces[anchor.id]?.layout
+  const owned = anchorLayout
+    ? tree
+        .allLeaves(anchorLayout.root)
+        .flatMap((leaf) => leaf.tabs)
+        .filter((tab) => tabProjectId(anchor.id, tab) === sibling.id)
+    : []
+  const ownedIds = new Set(owned.map((tab) => tab.id))
+  if (anchorLayout)
+    commit(
+      anchor,
+      withoutTabs(anchorLayout.root, (tab) => ownedIds.has(tab.id))
+    )
+
+  dropLayout(sibling.id)
+  const saved = await currentLayout(sibling)
+  const root = withoutTabs(saved.root, (tab) => tab.kind === 'shell' && !ownedIds.has(tab.id))
+  const present = new Set(tree.allLeaves(root).flatMap((leaf) => leaf.tabs.map((tab) => tab.id)))
+  const returning = owned
+    .filter((tab) => !present.has(tab.id))
+    .map((tab): WorkspaceTab => {
+      const own: WorkspaceTab & { projectId?: string } = { ...tab }
+      delete own.projectId
+      return own
+    })
+  const layout: WorkspaceLayoutState = { ...saved, root }
+  layout.root = appendTabs(layout, returning)
+  window.api.workspaceLayouts.save(sibling.id, layout)
+  // Adopted in memory rather than loaded, since a load clears the store rows of the shells still running.
+  projectRefs.set(sibling.id, sibling)
+  adoptLayout(sibling, layout)
+  initPromises.set(sibling.id, Promise.resolve())
+  await loadOpenDocuments(sibling)
 }
 
 onShellAccountChange((tabId, account) => {
@@ -1356,7 +1656,7 @@ onTabState((tabId, state) => {
 
 onShellExit((tabId) => {
   for (const [projectId, project] of projectRefs) {
-    const root = workspaces[projectId]?.layout.root
+    const root = workspaces[layoutIdOf(projectId)]?.layout.root
     const leaf = tree.findLeafByTab(root ?? null, tabId)
     if (root && leaf) {
       closeTab(project, leaf.id, tabId)
@@ -1417,11 +1717,11 @@ export async function reopenWorkgroupMember(
     kind: 'shell',
     label: member.label,
     command: agent.command,
-    cwd: project.path,
+    cwd: layoutRefOf(project).path,
     thinker: true,
     ...(agent.command === 'claude' && account ? { account } : {})
   }
-  const root = workspaces[project.id].layout.root
+  const root = workspaces[layoutIdOf(project.id)].layout.root
   if (!root) {
     const leaf = tree.createLeaf<WorkspaceTab>([tab])
     commit(project, leaf, leaf.id)
@@ -1430,7 +1730,7 @@ export async function reopenWorkgroupMember(
   const leaves = tree.allLeaves(root)
   const target =
     tree.findLeafByTab(root, leaderTabId) ??
-    leaves.find((leaf) => leaf.id === workspaces[project.id].layout.focusedPaneId) ??
+    leaves.find((leaf) => leaf.id === workspaces[layoutIdOf(project.id)].layout.focusedPaneId) ??
     leaves[0]
   commit(
     project,
@@ -1454,7 +1754,7 @@ function workgroupArgs(member: WorkgroupSpawnMember): string[] {
 
 function spawnWorkgroup(request: WorkgroupSpawnRequest): WorkgroupSpawnResult {
   const project = [...projectRefs.values()].find((ref) => ref.path === request.projectPath)
-  const root = project ? workspaces[project.id]?.layout.root : null
+  const root = project ? workspaces[layoutIdOf(project.id)]?.layout.root : null
   const leaderLeaf = tree.findLeafByTab(root ?? null, request.leaderTabId)
   if (!project || !root)
     return { ok: false, error: 'the leader project is not open in the workspace' }

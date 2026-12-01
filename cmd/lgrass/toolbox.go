@@ -33,7 +33,7 @@ func cmdToolbox(args []string) {
 	var err error
 	switch args[0] {
 	case "list":
-		out, err = toolboxList(currentProject().Path, args[1:])
+		out, err = toolboxList(workingProject().Path, args[1:])
 	default:
 		err = fmt.Errorf("lgrass: unknown toolbox command %q\n%s", args[0], toolboxUsage)
 	}

@@ -20,13 +20,14 @@ const (
 
 // dangerDecision judges the call under the launch project's policy and under the policy of every other project it
 // names, and returns the strictest verdict, so a call into a stricter project meets its rules and no project
-// loosens another's. The deletion exemption stays bound to the launch project under every policy.
+// loosens another's. The deletion exemption stays bound to the launch project and its sibling group under every policy.
 func dangerDecision(payload hookEvent) *guard.Verdict {
 	launch := tabLaunchProject(payload)
 	input, early := callInput(payload, launch.Path)
 	if early != nil {
 		return early
 	}
+	input.GroupRoots = siblingRoots(launch)
 	policyIDs := []string{launch.ID}
 	for _, p := range touchedProjects(input, launch) {
 		policyIDs = append(policyIDs, p.ID)
@@ -95,6 +96,24 @@ func dangerToolPaths(payload hookEvent) []string {
 		}
 	}
 	return paths
+}
+
+// siblingRoots are the roots of the other projects in launch's sibling group, none when it is in no group.
+func siblingRoots(launch project.Project) []string {
+	if launch.ID == "" {
+		return nil
+	}
+	_, members, ok := project.Group(launch)
+	if !ok {
+		return nil
+	}
+	var roots []string
+	for _, p := range members {
+		if p.ID != launch.ID {
+			roots = append(roots, p.Path)
+		}
+	}
+	return roots
 }
 
 // launchProject is the registered project the agent was started in, which a cd inside the session does not move. It is the zero Project when there is none. CLAUDE_PROJECT_DIR covers a Claude Code session started outside lemongrass.

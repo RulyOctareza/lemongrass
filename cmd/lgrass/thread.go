@@ -103,7 +103,7 @@ func notifyTargets(store *session.Store) {
 }
 
 func openStore() *session.Store {
-	store, err := session.Open(session.DBPath(), currentProject().ID)
+	store, err := session.Open(session.DBPath(), launchProject().ID)
 	if err != nil {
 		fail(err)
 	}

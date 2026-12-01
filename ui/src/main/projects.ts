@@ -22,6 +22,9 @@ export interface Project {
   // The design-system hue the app assigned, kept so the project keeps its color. The renderer picks
   // it, since the palette lives there; main only checks it is a plain hue name.
   hue?: string
+  // A sibling's anchor: the id of the project its group's tabs launch at. Written by lgrassd project link and
+  // unlink; kept here so a rewrite from this side never drops it.
+  anchor?: string
 }
 
 // Centralized under ~/.lemongrass/, not Electron's userData folder, so the CLI and UI share one registry.
@@ -63,6 +66,10 @@ function listedProjects(): Project[] {
   return loadProjects().filter((p) => !p.deletedAt)
 }
 
+export function listedProjectsWithRealPath(): Project[] {
+  return listedProjects().map((p) => ({ ...p, realPath: realpathOrSame(p.path) }))
+}
+
 export function isTrustedProject(path: string): boolean {
   const target = pathKey(path)
   return listedProjects().some((p) => p.trusted === true && pathKey(p.path) === target)
@@ -84,9 +91,7 @@ function liveShellsByProject(projects: Project[]): Record<string, number> {
 export function registerProjectHandlers(getWindow: () => BrowserWindow | undefined): void {
   // The real path rides along for the renderer, which cannot resolve symlinks: an agent's cwd arrives in its
   // resolved spelling while a project may be registered through a symlinked one.
-  ipcMain.handle('projects:list', () =>
-    listedProjects().map((p) => ({ ...p, realPath: realpathOrSame(p.path) }))
-  )
+  ipcMain.handle('projects:list', () => listedProjectsWithRealPath())
 
   ipcMain.handle('projects:home', () => homedir())
 

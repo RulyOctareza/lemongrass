@@ -35,24 +35,27 @@ func recordShellStart(store *session.Store, payload hookEvent) {
 
 // logShellWrites runs at PostToolUse and PostToolUseFailure, since a failed command may still have written files. It
 // looks in the launch project and every project the command names, so writes a command makes in another project
-// reach the tab's own log.
-func logShellWrites(store *session.Store, payload hookEvent, projectPath string) {
+// reach the tab's own log. It returns the paths it logged.
+func logShellWrites(store *session.Store, payload hookEvent, projectPath string) []string {
 	if _, _, _, isShell := shellToolCommand(payload); !isShell || payload.SessionID == "" {
-		return
+		return nil
 	}
 	started, ok, err := store.FinishShellCall(payload.SessionID, payload.ToolUseID)
 	if err != nil || !ok {
-		return
+		return nil
 	}
 	seen := map[string]bool{}
+	var logged []string
 	for _, root := range callRoots(payload, projectPath) {
 		for _, path := range changedSince(root, started.Add(-mtimeSlack)) {
 			if !seen[path] {
 				seen[path] = true
 				store.LogFileActivity(payload.SessionID, path)
+				logged = append(logged, path)
 			}
 		}
 	}
+	return logged
 }
 
 // changedSince lists the absolute paths of regular files in the project modified at or after since: git's changed

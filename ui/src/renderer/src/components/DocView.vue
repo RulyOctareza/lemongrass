@@ -7,7 +7,7 @@ import MarkdownEditor from './MarkdownEditor.vue'
 import TocViewer from './TocViewer.vue'
 import ReadOnlyFile from './ReadOnlyFile.vue'
 import MarkdownReader from './MarkdownReader.vue'
-import { editDoc, isMarkdownPath, openFile, workspaceOf, type ProjectRef } from '../workspace'
+import { editDoc, isMarkdownPath, openFile, documentsOf, type ProjectRef } from '../workspace'
 import type { WorkspaceTab } from '../../../preload/types'
 import { AppEmptyState } from '@sankasten'
 
@@ -18,7 +18,7 @@ const props = defineProps<{
   tab: DocTab
 }>()
 
-const doc = computed(() => workspaceOf(props.project.id)?.docs[props.tab.path])
+const doc = computed(() => documentsOf(props.project.id)?.docs[props.tab.path])
 
 const imageSrc = computed(() => {
   const query = new URLSearchParams({

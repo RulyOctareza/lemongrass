@@ -24,6 +24,7 @@ import { registerNotificationHandlers } from './notifications'
 import { registerDepsHandlers } from './deps'
 import { registerCreditsHandlers } from './credits'
 import { registerProjectHandlers } from './projects'
+import { registerProjectGroupHandlers } from './projectGroups'
 import { startProjectPurge } from './projectPurge'
 import { setTrustBinary } from './projectTrust'
 import { registerWorkspaceLayoutHandlers } from './workspaceLayouts'
@@ -153,6 +154,7 @@ app.whenReady().then(async () => {
   registerCreditsHandlers()
   setTrustBinary(lgrassdPath)
   registerProjectHandlers(() => mainWindow)
+  registerProjectGroupHandlers(lgrassdPath)
   startProjectPurge(lgrassdPath)
   registerWorkspaceLayoutHandlers()
   registerUiStateHandlers(() => mainWindow)

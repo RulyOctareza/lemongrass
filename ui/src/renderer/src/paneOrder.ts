@@ -84,3 +84,40 @@ export function staleTabs<T extends OrderTab>(
       now - (recency[tab.id]?.seenAt ?? now) > STALE_AFTER_MS
   )
 }
+
+// How Reorganize sorts tabs when projects are linked: warm agents, idle agents, documents with write activity,
+// documents on screen within STALE_AFTER_MS, then the rest. Everything before the rest is kept, the rest closes.
+export interface LinkSort<T extends OrderTab> {
+  order: T[]
+  keep: Set<string>
+}
+
+export function linkReorganized<T extends OrderTab>(
+  tabs: T[],
+  recency: Record<string, TabRecency>,
+  now: number,
+  warm: (tab: T) => boolean,
+  wrote: (tab: T) => boolean,
+  activityOf: ActivityOf = (tab) => recency[tab.id]?.activeAt ?? 0
+): LinkSort<T> {
+  const shells = tabs.filter((tab) => tab.kind === 'shell')
+  const byActivity = (list: T[]): T[] =>
+    newestFirst(list, (tab) => activityOf(tab) || seenTime(tab, recency))
+  const others = tabs.filter((tab) => tab.kind !== 'shell')
+  const written = others.filter(wrote)
+  const recent = others.filter(
+    (tab) => !wrote(tab) && now - (recency[tab.id]?.seenAt ?? 0) <= STALE_AFTER_MS
+  )
+  const kept = [
+    ...byActivity(shells.filter(warm)),
+    ...byActivity(shells.filter((tab) => !warm(tab))),
+    ...newestFirst(written, (tab) => seenTime(tab, recency)),
+    ...newestFirst(recent, (tab) => seenTime(tab, recency))
+  ]
+  const keep = new Set(kept.map((tab) => tab.id))
+  const rest = newestFirst(
+    others.filter((tab) => !keep.has(tab.id)),
+    (tab) => seenTime(tab, recency)
+  )
+  return { order: [...kept, ...rest], keep }
+}

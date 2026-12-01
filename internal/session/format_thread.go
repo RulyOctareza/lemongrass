@@ -160,17 +160,25 @@ func (s *Store) NotificationText(pending Pending) string {
 	if len(pending.Threads) > 0 {
 		lines = append(lines, FormatNotification(pending.Threads))
 	}
-	branchDone := false
+	branchDone, focusDone := false, false
 	for _, e := range pending.Events {
-		if e.Source != SourceBranch {
-			lines = append(lines, formatEvent(e))
-			continue
-		}
-		if !branchDone {
-			branchDone = true
-			if line, ok := combinedBranchLine(pending.Events); ok {
-				lines = append(lines, line)
+		switch e.Source {
+		case SourceBranch:
+			if !branchDone {
+				branchDone = true
+				if line, ok := combinedBranchLine(pending.Events); ok {
+					lines = append(lines, line)
+				}
 			}
+		case SourceFocus:
+			if !focusDone {
+				focusDone = true
+				if line, ok := combinedFocusLine(pending.Events); ok {
+					lines = append(lines, line)
+				}
+			}
+		default:
+			lines = append(lines, formatEvent(e))
 		}
 	}
 	return strings.Join(lines, "\n")

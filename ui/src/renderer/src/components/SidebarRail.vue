@@ -17,6 +17,8 @@ import { openBehaviorLog, type ProjectRef } from '../workspace'
 
 defineProps<{
   project: ProjectRef
+  // The project the human picked, which the git status follows; the tools act on the layout's project.
+  gitProject?: ProjectRef
 }>()
 
 function shown(pane: typeof sidebarSettings.pane): boolean {
@@ -66,7 +68,7 @@ onMounted(loadBehaviorLog)
         <TabIcon :shapes="behaviorIcon" />
       </AppIconButton>
       <GitPanelButton
-        :project="project"
+        :project="gitProject ?? project"
         :open="!sidebarSettings.hidden && sidebarSettings.panel === 'git'"
         @toggle="toggleSidebarPanel('git')"
       />

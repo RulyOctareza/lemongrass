@@ -47,6 +47,8 @@ func main() {
 		cmdBiblio(os.Args[2:])
 	case "toolbox":
 		cmdToolbox(os.Args[2:])
+	case "project":
+		cmdProject(os.Args[2:])
 	case "device":
 		cmdDevice(os.Args[2:])
 	case "flutter":
@@ -116,6 +118,12 @@ COMMANDS
 
   toolbox list                      Lists the items in biblio/toolbox/: each folder's slug with the first line of
                                      its about.md, and the count against the limit of 40
+
+  project                           The linked sibling projects, which one is where every tab starts, and which
+                                     one you and the human are on
+  project switch <name>             Works on a linked project: biblio, how and toolbox then act on it; prints
+                                     its briefing
+  project sibling <name>            Prints a linked project's briefing without switching
 
   ask <path-to-ask.yaml>            Asks the human for a db channel, a rester channel or a command run, from a YAML file
                                      with type and its fields (lgrass how ask request explains it); waits up to 30 minutes and prints

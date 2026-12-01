@@ -22,7 +22,7 @@ func (c checker) deletionDirs(script shellScript) ([]string, string) {
 		return nil, "The shell's current directory is unknown, so the paths cannot be checked."
 	}
 	start := resolveFully(c.in.Cwd)
-	if !withinOrEqual(start, root) {
+	if c.rootContaining(start) == "" {
 		return nil, "The shell is in " + start + ", outside the project " + root + ". cd back into the project in its own call first."
 	}
 	dirs := []string{start}
@@ -41,7 +41,7 @@ func (c checker) deletionDirs(script shellScript) ([]string, string) {
 		for _, dir := range dirs {
 			located := ResolvePath(target, dir, c.home)
 			next := resolveFully(located)
-			if !withinOrEqual(next, root) {
+			if c.rootContaining(next) == "" {
 				if next != located {
 					return nil, "'" + shown + "' is a symlink to " + next + ", outside the project " + root + "."
 				}
@@ -131,24 +131,25 @@ func (c checker) targetsCheck(targets, dirs []string, isFind bool) string {
 
 func (c checker) candidateCheck(target, candidate, dir string, dirs []string, isFind bool) string {
 	root := c.projectRoot()
+	owner := c.rootContaining(candidate)
 	subject := "'" + target + "'"
 	if candidate != target {
 		subject += " resolves to " + candidate + " and"
 	}
-	if candidate == root {
+	if owner != "" && candidate == owner {
 		if isFind {
 			return "find from the project root would also search .git and biblio. Search a subfolder instead."
 		}
 		return subject + " is the project root, which cannot be removed."
 	}
-	if !strictlyWithin(candidate, root) {
+	if owner == "" {
 		from := ""
 		if dir != dirs[0] {
 			from = " when run from " + dir
 		}
 		return subject + " is outside the project " + root + from + ". Only paths inside the project can be removed."
 	}
-	if why := protectedReason(candidate, root); why != "" {
+	if why := protectedReason(candidate, owner); why != "" {
 		return "'" + target + "' " + why
 	}
 	return ""
@@ -159,6 +160,22 @@ func (c checker) projectRoot() string {
 		return ""
 	}
 	return resolveFully(c.in.ProjectRoot)
+}
+
+// rootContaining is the deletion root that holds p or is p, the innermost when roots nest, or "" when none does. The
+// roots are the launch project and every other project of its sibling group.
+func (c checker) rootContaining(p string) string {
+	best := ""
+	for _, r := range append([]string{c.in.ProjectRoot}, c.in.GroupRoots...) {
+		if r == "" {
+			continue
+		}
+		r = resolveFully(r)
+		if withinOrEqual(p, r) && len(r) > len(best) {
+			best = r
+		}
+	}
+	return best
 }
 
 func rmTargets(args []string) []string {

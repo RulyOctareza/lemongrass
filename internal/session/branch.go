@@ -145,6 +145,12 @@ func formatEvent(e PendingEvent) string {
 		return formatBranchChange(e.Ref)
 	case SourceAsk:
 		return formatAskAnswered(e.Ref)
+	case SourceLaws:
+		return formatLawsChange(e.Ref)
+	case SourceLink:
+		return formatLink(e.Ref)
+	case SourceDecouple:
+		return formatDecouple(e.Ref)
 	}
 	return fmt.Sprintf("%s a %s notification arrived.", Prefix, e.Source)
 }

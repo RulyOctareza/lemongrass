@@ -22,6 +22,9 @@ type Watcher struct {
 	// Names who wrote a project's changed paths since a time; nil records no sessions.
 	Sessions func(p project.Project, paths []string, since time.Time) []string
 	Logf     func(format string, args ...any)
+	// Runs after each snapshot of a project, on a change and on every pass; nil runs nothing. It must be idempotent,
+	// since a pass calls it for projects that did not change.
+	OnSnapshot func(p project.Project)
 
 	Debounce time.Duration
 	// The pass picks up new projects and folders, and commits whatever changed while nothing watched, such as edits
@@ -62,6 +65,9 @@ func (w *Watcher) Run(ctx context.Context) error {
 		}
 		if _, err := t.repo.Snapshot(sessions); err != nil {
 			w.logf("%v (%s)", err, t.project.Path)
+		}
+		if w.OnSnapshot != nil {
+			w.OnSnapshot(t.project)
 		}
 	}
 

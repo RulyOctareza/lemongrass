@@ -27,6 +27,8 @@ type Project struct {
 	Trusted *bool `json:"trusted,omitempty"`
 	// Hue is the color the app assigned the project, kept so a CLI rewrite of the registry does not reset it.
 	Hue string `json:"hue,omitempty"`
+	// Anchor is the id of the project this one is linked to as a sibling. An anchor and an unlinked project hold none.
+	Anchor string `json:"anchor,omitempty"`
 }
 
 func registryPath() string {
@@ -80,7 +82,29 @@ func saveAll(projects []Project) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(registryPath(), data, 0o644)
+	// The app rewrites the same file, so a reader must never see it half written.
+	tmp, err := os.CreateTemp(config.Dir(), "projects-*.json")
+	if err != nil {
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := os.Rename(tmp.Name(), registryPath()); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	return nil
 }
 
 // Register adds dir to the project registry, deduped by symlink-resolved path, returning the existing entry if already

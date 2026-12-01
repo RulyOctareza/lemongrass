@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: MPL-2.0
+// Copyright (C) 2026 The Lemongrass Authors
+
+package hook
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/faizalv/lemongrass/internal/grouplaws"
+	"github.com/faizalv/lemongrass/internal/project"
+	"github.com/faizalv/lemongrass/internal/session"
+	"github.com/faizalv/lemongrass/internal/testenv"
+)
+
+const siblingTab = "12121212-1212-4212-8212-121212121212"
+
+// siblingGroup registers an anchor with laws and a sibling with laws, links them and opens the anchor's store.
+func siblingGroup(t *testing.T, linked bool) (project.Project, project.Project, *session.Store, string) {
+	t.Helper()
+	home := testenv.Home(t)
+	var out [2]project.Project
+	for i, rule := range []string{"- Alpha rule. -- biblio/laws/a.md\n", "- Beta rule. -- biblio/laws/b.md\n"} {
+		root := t.TempDir()
+		os.MkdirAll(filepath.Join(root, "biblio", "laws"), 0o755)
+		os.WriteFile(filepath.Join(root, "biblio", "laws", "summary.md"), []byte(rule), 0o644)
+		p, err := project.Register(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[i] = p
+	}
+	if linked {
+		if err := project.Link(out[0].ID, out[1].ID); err != nil {
+			t.Fatal(err)
+		}
+		os.MkdirAll(filepath.Join(home, ".lemongrass", "orientation"), 0o755)
+		os.WriteFile(grouplaws.TemplatePath(), []byte("This project is linked with sibling projects: {projects}.\n"), 0o644)
+		if _, err := grouplaws.Refresh([]project.Project{out[0], out[1]}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store, err := session.Open(session.DBPath(), out[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	return out[0], out[1], store, home
+}
+
+func contextOf(result hookResult) string { return result.AdditionalContext }
+
+func TestFocusNoteArrivesWithThePromptOnly(t *testing.T) {
+	_, y, store, _ := siblingGroup(t, true)
+	ref := session.FocusChange{From: "x", To: y.ID, Name: y.Name}.Ref()
+	store.InsertTabNotices(session.SourceFocus, []string{siblingTab}, func(string) (string, bool) { return ref, true })
+	if pending, _ := store.PendingForTab(siblingTab); !pending.Empty() {
+		t.Fatal("the focus row would wake the tab")
+	}
+	if got := notificationContext(store, siblingTab, false); len(got) != 0 {
+		t.Errorf("a tool call surfaced the focus note: %v", got)
+	}
+	payload := hookEvent{SessionID: "s1", TabID: siblingTab, Vendor: "claude"}
+	want := "[lg] The human switched to " + y.Name + " in the app. A request that names no project is about " + y.Name + ". Run `lgrass project switch " + y.Name + "` before you work there."
+	if got := contextOf(hookUserPromptSubmit(store, payload)); !strings.Contains(got, want) {
+		t.Errorf("prompt context = %q, want %q", got, want)
+	}
+	if got := contextOf(hookUserPromptSubmit(store, payload)); strings.Contains(got, "switched") {
+		t.Error("the focus note arrived twice")
+	}
+}
+
+func TestWriteTipOncePerSiblingWhileWorkingElsewhere(t *testing.T) {
+	x, y, store, _ := siblingGroup(t, true)
+	written := []string{filepath.Join(y.Path, "src", "app.go")}
+	tips := writeTips(store, siblingTab, x, written)
+	want := "[lg] You changed a file in " + y.Name + " while your working project is " + x.Name + ". Run `lgrass project switch " + y.Name + "` so `lgrass` commands act on " + y.Name + "."
+	if len(tips) != 1 || tips[0] != want {
+		t.Fatalf("tips = %q, want %q", tips, want)
+	}
+	if again := writeTips(store, siblingTab, x, written); len(again) != 0 {
+		t.Errorf("the tip repeated: %v", again)
+	}
+	if own := writeTips(store, siblingTab, x, []string{filepath.Join(x.Path, "main.go")}); len(own) != 0 {
+		t.Errorf("a write in the working project got a tip: %v", own)
+	}
+	store.SetWorkingProject(siblingTab, y.ID)
+	if onY := writeTips(store, siblingTab, x, written); len(onY) != 0 {
+		t.Errorf("a write in the working project y got a tip: %v", onY)
+	}
+}
+
+func TestWriteTipNeedsAGroup(t *testing.T) {
+	x, y, store, _ := siblingGroup(t, false)
+	if tips := writeTips(store, siblingTab, x, []string{filepath.Join(y.Path, "a.go")}); len(tips) != 0 {
+		t.Errorf("an unlinked project got a tip: %v", tips)
+	}
+}
+
+func TestPostToolUseCarriesTheWriteTip(t *testing.T) {
+	x, y, store, _ := siblingGroup(t, true)
+	input, _ := json.Marshal(map[string]string{"file_path": filepath.Join(y.Path, "a.go")})
+	payload := hookEvent{SessionID: "s1", TabID: siblingTab, Vendor: "claude", ToolName: "Write", ToolInput: input, Cwd: x.Path}
+	if got := contextOf(hookPostToolUse(store, payload, x.Path)); !strings.Contains(got, "You changed a file in "+y.Name) {
+		t.Errorf("PostToolUse context = %q, want the write tip", got)
+	}
+}
+
+func TestLawsAndLinkNotesArriveAtToolCalls(t *testing.T) {
+	_, y, store, _ := siblingGroup(t, true)
+	store.InsertTabNotices(session.SourceLaws, []string{siblingTab}, func(string) (string, bool) {
+		return session.LawsChange{Added: []string{"- In " + y.Name + ": Beta rule."}}.Ref(), true
+	})
+	store.InsertTabNotices(session.SourceLink, []string{siblingTab}, func(string) (string, bool) {
+		return session.ProjectNotice{Name: y.Name, Path: y.Path}.Ref(), true
+	})
+	got := strings.Join(notificationContext(store, siblingTab, false), "\n")
+	for _, want := range []string{"- In " + y.Name + ": Beta rule.", "linked with " + y.Name + " at `" + y.Path + "`"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("tool call context %q lacks %q", got, want)
+		}
+	}
+}
+
+func TestSessionStartAfterCompactionNamesTheWorkingProject(t *testing.T) {
+	x, y, store, _ := siblingGroup(t, true)
+	store.RecordLaws("s1", y.ID, "hash")
+	payload := hookEvent{SessionID: "s1", TabID: siblingTab, Vendor: "claude", SessionSource: "compact"}
+	if got := contextOf(hookSessionStart(store, payload, x.Path)); strings.Contains(got, "your working project") {
+		t.Errorf("a tab on its launch project was told %q", got)
+	}
+	if _, ok, _ := store.LawsRead("s1", y.ID); ok {
+		t.Error("compaction kept the laws record")
+	}
+	store.SetWorkingProject(siblingTab, y.ID)
+	store.RecordLaws("s1", y.ID, "hash")
+	want := "[lg] your working project is " + y.Name + " (`" + y.Path + "`)"
+	if got := contextOf(hookSessionStart(store, payload, x.Path)); !strings.Contains(got, want) {
+		t.Errorf("compaction context = %q, want %q", got, want)
+	}
+	if id, ok, _ := store.WorkingProject(siblingTab); !ok || id != y.ID {
+		t.Error("compaction reset the working project")
+	}
+	store.RecordLaws("s1", y.ID, "hash")
+	payload.SessionSource = "resume"
+	hookSessionStart(store, payload, x.Path)
+	if _, ok, _ := store.LawsRead("s1", y.ID); !ok {
+		t.Error("a resume cleared the laws record")
+	}
+}
+
+func TestAgySessionStartCarriesGroupParagraphAndLaws(t *testing.T) {
+	x, y, store, home := siblingGroup(t, true)
+	orientation := "# Orientation\n\n## Where you are\n\nYou run in a tab.\n\n## What reaches you\n\nHooks.\n"
+	os.WriteFile(filepath.Join(home, ".lemongrass", "orientation", "agy-tab.md"), []byte(orientation), 0o644)
+	payload := hookEvent{SessionID: "s1", TabID: siblingTab, Vendor: "agy", PreserveSessionState: true}
+	got := contextOf(hookSessionStart(store, payload, x.Path))
+	wantParagraph := "You run in a tab.\n\nThis project is linked with sibling projects: " + x.Name + " at `" + x.Path + "`, where every tab of the group starts, and " + y.Name + " at `" + y.Path + "`.\n\n## What reaches you"
+	if !strings.Contains(got, wantParagraph) {
+		t.Errorf("agy orientation = %q, want the paragraph at the end of Where you are", got)
+	}
+	if !strings.Contains(got, "In "+y.Name+": Beta rule.") || !strings.Contains(got, "# Group laws summary") {
+		t.Errorf("agy context lacks the group laws: %q", got)
+	}
+}
+
+func TestAgySessionStartOutsideAGroupIsUnchanged(t *testing.T) {
+	x, _, store, home := siblingGroup(t, false)
+	orientation := "## Where you are\n\nYou run in a tab.\n"
+	os.MkdirAll(filepath.Join(home, ".lemongrass", "orientation"), 0o755)
+	os.WriteFile(filepath.Join(home, ".lemongrass", "orientation", "agy-tab.md"), []byte(orientation), 0o644)
+	payload := hookEvent{SessionID: "s1", TabID: siblingTab, Vendor: "agy", PreserveSessionState: true}
+	got := contextOf(hookSessionStart(store, payload, x.Path))
+	if !strings.HasPrefix(got, strings.TrimSpace(orientation)+"\n\n- Alpha rule.") {
+		t.Errorf("context outside a group = %q, want the orientation then the project's own laws", got)
+	}
+	if withGroupParagraph(orientation, x.Path) != orientation {
+		t.Error("a tab outside a group got different orientation bytes")
+	}
+}

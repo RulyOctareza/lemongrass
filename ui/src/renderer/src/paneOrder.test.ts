@@ -3,7 +3,13 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { STALE_AFTER_MS, reorganizedTabs, staleTabs, type OrderTab } from './paneOrder.ts'
+import {
+  STALE_AFTER_MS,
+  linkReorganized,
+  reorganizedTabs,
+  staleTabs,
+  type OrderTab
+} from './paneOrder.ts'
 
 const shell = (id: string): OrderTab => ({ id, kind: 'shell' })
 const doc = (id: string): OrderTab => ({ id, kind: 'doc' })
@@ -82,4 +88,39 @@ test('stale tabs are off screen documents older than the limit', () => {
   }
   const stale = staleTabs(tabs, 'active', recency, now, (tab) => tab.kind === 'doc')
   assert.deepEqual(ids(stale), ['old'])
+})
+
+test('link reorganize keeps agents, written and recent documents, and closes the rest', () => {
+  const now = 10 * STALE_AFTER_MS
+  const tabs = [
+    { id: 'old-doc', kind: 'doc' },
+    { id: 'idle-shell', kind: 'shell' },
+    { id: 'written-doc', kind: 'doc' },
+    { id: 'recent-doc', kind: 'doc' },
+    { id: 'warm-shell', kind: 'shell' }
+  ]
+  const recency = {
+    'old-doc': { seenAt: now - 2 * STALE_AFTER_MS },
+    'idle-shell': { seenAt: now - 3 * STALE_AFTER_MS },
+    'written-doc': { seenAt: now - 3 * STALE_AFTER_MS },
+    'recent-doc': { seenAt: now - 1000 },
+    'warm-shell': { seenAt: now - 5 * STALE_AFTER_MS }
+  }
+  const result = linkReorganized(
+    tabs,
+    recency,
+    now,
+    (tab) => tab.id === 'warm-shell',
+    (tab) => tab.id === 'written-doc'
+  )
+  assert.deepEqual(
+    result.order.map((tab) => tab.id),
+    ['warm-shell', 'idle-shell', 'written-doc', 'recent-doc', 'old-doc']
+  )
+  assert.deepEqual([...result.keep].sort(), [
+    'idle-shell',
+    'recent-doc',
+    'warm-shell',
+    'written-doc'
+  ])
 })

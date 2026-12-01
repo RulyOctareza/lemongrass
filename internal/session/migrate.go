@@ -27,6 +27,7 @@ var migrations = []func(execer) error{
 	migrateV7,
 	migrateV8,
 	migrateV9,
+	migrateV10,
 }
 
 // Version 1 is the schema as it stood before the store was versioned, applied idempotently so a store from any earlier release lands on the same tables.
@@ -130,6 +131,34 @@ CREATE TABLE lg_shell_calls (
 	call_id TEXT NOT NULL,
 	started_at TEXT NOT NULL,
 	PRIMARY KEY (project_id, session_id, call_id)
+);
+`)
+	return err
+}
+
+// Version 10 holds the sibling group state: each tab's working project in its launch store, the laws each session was
+// printed, by content hash, and the project the human is on in a group, in the anchor's store.
+func migrateV10(db execer) error {
+	_, err := db.ExecContext(context.Background(), `
+CREATE TABLE lg_working_projects (
+	project_id TEXT NOT NULL,
+	tab_id TEXT NOT NULL,
+	working_project_id TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	PRIMARY KEY (project_id, tab_id)
+);
+CREATE TABLE lg_laws_read (
+	project_id TEXT NOT NULL,
+	session_id TEXT NOT NULL,
+	laws_project_id TEXT NOT NULL,
+	hash TEXT NOT NULL,
+	read_at TEXT NOT NULL,
+	PRIMARY KEY (project_id, session_id, laws_project_id)
+);
+CREATE TABLE lg_group_focus (
+	project_id TEXT PRIMARY KEY,
+	focus_project_id TEXT NOT NULL,
+	updated_at TEXT NOT NULL
 );
 `)
 	return err

@@ -50,7 +50,7 @@ func cmdGit(args []string) {
 	}
 	store := openStore()
 	defer store.Close()
-	env := conflictEnv{store: store, socket: workgroup.AppSocketPath(), projectPath: currentProject().Path, dir: dir, tab: tabID, out: os.Stdout,
+	env := conflictEnv{store: store, socket: workgroup.AppSocketPath(), projectPath: launchProject().Path, dir: dir, tab: tabID, out: os.Stdout,
 		notify: func() { notifyTargets(store) }}
 	sub, rest := args[1], args[2:]
 	switch sub {

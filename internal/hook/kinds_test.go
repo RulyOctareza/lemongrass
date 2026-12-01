@@ -37,11 +37,11 @@ func TestHookSurfacesNotYouLinesButTheNudgeDoesNot(t *testing.T) {
 	if text, ok := store.ConsumePending(kindsTwo); ok {
 		t.Fatalf("a nudge for an unmentioned member was composed: %q", text)
 	}
-	got := notificationContext(store, kindsTwo)
+	got := notificationContext(store, kindsTwo, true)
 	if len(got) != 1 || !strings.Contains(got[0], "1 for bbbbbbbb, not you") {
 		t.Fatalf("hook context = %q, want the not you line", got)
 	}
-	if again := notificationContext(store, kindsTwo); len(again) != 0 {
+	if again := notificationContext(store, kindsTwo, true); len(again) != 0 {
 		t.Errorf("the not you line repeated: %q", again)
 	}
 }
@@ -55,7 +55,7 @@ func TestNudgeSettlesTheNotYouRowsOfThatTab(t *testing.T) {
 	if !ok || strings.Contains(text, "not you") || !strings.Contains(text, "1 new from aaaaaaaa") {
 		t.Fatalf("nudge = %q, %v, want the plain message only", text, ok)
 	}
-	if got := notificationContext(store, kindsTwo); len(got) != 0 {
+	if got := notificationContext(store, kindsTwo, true); len(got) != 0 {
 		t.Errorf("the not you row surfaced after the nudge: %q", got)
 	}
 }

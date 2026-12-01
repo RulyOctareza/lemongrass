@@ -119,6 +119,42 @@ func TestDangerDecisionRmScopedToLaunchProject(t *testing.T) {
 	}
 }
 
+func TestDangerDecisionRmCoversTheSiblingGroup(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	var projects []project.Project
+	for i := 0; i < 3; i++ {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "dist"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		p, err := project.Register(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		projects = append(projects, p)
+	}
+	launch, sibling, unrelated := projects[0], projects[1], projects[2]
+	t.Setenv(launchProjectEnv, launch.Path)
+	t.Setenv(claudeProjectDirEnv, "")
+
+	payload := bashPayload(t, "rm -rf "+filepath.Join(sibling.Path, "dist"))
+	payload.Cwd = launch.Path
+	if verdict := dangerDecision(payload); verdict == nil || verdict.RuleID != "rm-force" {
+		t.Errorf("rm in an unlinked project, verdict = %+v, want rm-force", verdict)
+	}
+	if err := project.Link(launch.ID, sibling.ID); err != nil {
+		t.Fatal(err)
+	}
+	if verdict := dangerDecision(payload); verdict != nil {
+		t.Errorf("rm in a linked sibling was denied by %s", verdict.RuleID)
+	}
+	payload = bashPayload(t, "rm -rf "+filepath.Join(unrelated.Path, "dist"))
+	payload.Cwd = launch.Path
+	if verdict := dangerDecision(payload); verdict == nil || verdict.RuleID != "rm-force" {
+		t.Errorf("rm in an unrelated project, verdict = %+v, want rm-force", verdict)
+	}
+}
+
 const runChildEnv = "LGRASS_TEST_RUN_CHILD"
 
 func TestRunGatesTabOutsideRegisteredProjects(t *testing.T) {

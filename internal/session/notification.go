@@ -95,8 +95,8 @@ func (p Pending) RowIDs() []int64 {
 	return ids
 }
 
-// A branch row never wakes or is typed: a woken tab spends a turn checking git, and in the middle of a human's merge it takes the conflict for its own. It reaches the tab as hook context at its next prompt or tool call.
-const wakesTab = `n.kind != 'other' AND n.source != 'branch'`
+// A branch row never wakes or is typed: a woken tab spends a turn checking git, and in the middle of a human's merge it takes the conflict for its own. It reaches the tab as hook context at its next prompt or tool call. The sibling group rows follow the same rule, since a typed note makes the model answer it eagerly.
+const wakesTab = `n.kind != 'other' AND n.source NOT IN ('branch', 'focus', 'laws', 'link', 'decouple')`
 
 // The rows owed to a tab that may wake it, meaning every kind but other and every source but branch. A tab id is globally unique, so this ignores the store's project.
 func (s *Store) PendingForTab(tabID string) (Pending, error) {
@@ -106,6 +106,12 @@ func (s *Store) PendingForTab(tabID string) (Pending, error) {
 // Every pending row of the tab, other included, surfaced as hook context. A typed row is left out, since its line is already on its way.
 func (s *Store) SurfaceableForTab(tabID string) (Pending, error) {
 	return s.pendingRows(tabID, `AND n.state = 'pending'`)
+}
+
+// SurfaceableAtTool is SurfaceableForTab without focus rows, which wait for the human's next prompt: the switch note
+// explains that prompt, and mid-turn it would redirect work the human asked for on another project.
+func (s *Store) SurfaceableAtTool(tabID string) (Pending, error) {
+	return s.pendingRows(tabID, `AND n.state = 'pending' AND n.source != 'focus'`)
 }
 
 func (s *Store) pendingRows(tabID, filter string, args ...interface{}) (Pending, error) {

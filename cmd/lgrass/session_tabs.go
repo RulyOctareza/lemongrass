@@ -17,7 +17,7 @@ func cmdSessionTabs(args []string) {
 		os.Exit(1)
 	}
 
-	proj := currentProject()
+	proj := launchProject()
 	store, err := session.Open(session.DBPath(), proj.ID)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

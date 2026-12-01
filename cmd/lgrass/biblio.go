@@ -39,7 +39,7 @@ func cmdBiblio(args []string) {
 }
 
 func biblioRepo() (*bibliohistory.Repo, string) {
-	proj := currentProject()
+	proj := workingProject()
 	return bibliohistory.New(bibliohistory.GitDir(proj.ID), filepath.Join(proj.Path, "biblio")), proj.Path
 }
 

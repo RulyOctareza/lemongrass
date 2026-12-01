@@ -6,27 +6,42 @@
 // AppSwitcher cannot hold. The dropdown renders in body for the same reason AppSwitcher's does.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
+  AppBadge,
+  AppBanner,
+  AppContextMenu,
   AppIcon,
   AppIconButton,
   AppInput,
   AppMonogram,
   type AppInputHandle,
+  type MenuAnchor,
+  type MenuItem,
   placeFloat,
+  pointAnchor,
   placementStyle
 } from '@sankasten'
+import MarkedText from './MarkedText.vue'
 import { useProjectDelete } from '../projectDelete'
 import { projectHue } from '../projectHues'
+import { groupedOrder, groupOf, linkTarget, siblingsOf } from '../projectGroups'
+import { decoupleParts } from '../groupCopy'
+import { shellTabIds } from '../workspace'
+import type { NamePart } from '../tabNames'
 import type { Project } from '../../../preload/types'
 
 const props = defineProps<{
   projects: Project[]
   activeProjectId: string | null
+  // Decouples a sibling or dissolves the group of an anchor; resolves to lgrassd's refusal, or null once done.
+  leave: (projectId: string) => Promise<string | null>
 }>()
 
 const emit = defineEmits<{
   select: [id: string]
   add: []
   deleted: [id: string]
+  // The armed Link opens the link dialog, which runs the link once the human picks the tabs to keep.
+  link: [anchorId: string, siblingId: string]
 }>()
 
 const GAP = 8
@@ -62,13 +77,161 @@ function parentLabel(path: string): string {
 const activeProject = computed(() => props.projects.find((p) => p.id === props.activeProjectId))
 const activeLabel = computed(() => activeProject.value?.name ?? 'No project')
 
-const shown = computed(() => {
+// A linked group stays together, its anchor first and its siblings under it.
+const rows = computed(() => groupedOrder(props.projects))
+
+const shownRows = computed(() => {
   const q = query.value.trim().toLowerCase()
-  if (!q) return props.projects
-  return props.projects.filter(
-    (p) => p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q)
+  if (!q) return rows.value
+  return rows.value.filter(
+    ({ project: p }) => p.name.toLowerCase().includes(q) || p.path.toLowerCase().includes(q)
   )
 })
+
+const shown = computed(() => shownRows.value.map((row) => row.project))
+
+// The row whose actions menu is open, where the menu opens from, and what its decouple confirm says.
+const actionsFor = ref<string | null>(null)
+const menuAnchor = ref<MenuAnchor | null>(null)
+const decoupleText = ref<NamePart[] | null>(null)
+// A refused decouple or dissolve, shown in the menu it was clicked in until the menu closes.
+const actionError = ref('')
+// The menu closes on the pointerdown that starts a click on its own toggle, so that click must not
+// reopen it. Set before the menu's own pointerdown listener runs, since this one is registered first.
+let closedFor: string | null = null
+const MENU_GAP = 4
+
+function onPointerDownFirst(event: PointerEvent): void {
+  const toggle = (event.target as Element).closest('[data-actions-for]')
+  const id = toggle?.getAttribute('data-actions-for') ?? null
+  closedFor = id && id === actionsFor.value ? id : null
+}
+const leaving = ref(false)
+
+function linkAnchor(project: Project): Project | undefined {
+  return linkTarget(props.projects, props.activeProjectId, project.id)
+}
+
+function hasActions(project: Project): boolean {
+  return !!linkAnchor(project) || !!groupOf(props.projects, project.id)
+}
+
+// Tabs whose working project is one of the leaving projects lose access to it; tabs launched there go home with
+// it, so they are not counted.
+async function loadDecoupleText(project: Project): Promise<void> {
+  decoupleText.value = null
+  const group = groupOf(props.projects, project.id)
+  if (!group) return
+  const leaving =
+    project.id === group.anchor.id ? siblingsOf(props.projects, project.id) : [project]
+  const leavingIds = new Set(leaving.map((p) => p.id))
+  const working = await window.api.projects.working(shellTabIds(group.anchor.id))
+  const tabs = Object.keys(working).filter((tabId) => leavingIds.has(working[tabId]))
+  const owners = await Promise.all(leaving.map((p) => window.api.projects.owners(p.id)))
+  const tasks = [
+    ...new Set(owners.flatMap((map) => tabs.flatMap((tabId) => (map[tabId] ? [map[tabId]] : []))))
+  ]
+  if (actionsFor.value !== project.id) return
+  decoupleText.value = decoupleParts(
+    leaving.map((p) => p.name),
+    tabs.length,
+    tasks
+  )
+}
+
+function openActions(project: Project, anchor: MenuAnchor): void {
+  actionsFor.value = project.id
+  menuAnchor.value = anchor
+  actionError.value = ''
+  void loadDecoupleText(project)
+}
+
+// From the toggle the menu hangs under it, right edges aligned, and goes above when there is no room below.
+function toggleActions(project: Project, event: MouseEvent): void {
+  if (closedFor === project.id) {
+    closedFor = null
+    return
+  }
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect()
+  openActions(project, {
+    x: { start: rect.left, end: rect.right, prefer: 'backward' },
+    y: { start: rect.bottom + MENU_GAP, end: rect.top - MENU_GAP }
+  })
+}
+
+function openActionsAt(project: Project, event: MouseEvent): void {
+  if (!hasActions(project)) return
+  event.preventDefault()
+  openActions(project, pointAnchor(event.clientX, event.clientY))
+}
+
+function closeActions(): void {
+  actionsFor.value = null
+}
+
+const menuProject = computed(() => props.projects.find((p) => p.id === actionsFor.value))
+const menuRole = computed(() => {
+  const project = menuProject.value
+  const group = project && groupOf(props.projects, project.id)
+  if (!group) return 'single'
+  return group.anchor.id === project.id ? 'anchor' : 'sibling'
+})
+const menuLinksTo = computed(() => menuProject.value && linkAnchor(menuProject.value))
+
+const menuItems = computed<MenuItem[]>(() => {
+  const project = menuProject.value
+  if (!project) return []
+  const anchor = menuLinksTo.value
+  if (anchor) {
+    return [
+      {
+        key: 'link',
+        label: `Link to ${anchor.name}`,
+        confirm: true,
+        confirmLabel: 'Click again to link. Next you pick which tabs stay open.',
+        confirmTone: 'jade'
+      }
+    ]
+  }
+  if (menuRole.value === 'single') return []
+  const anchorRow = menuRole.value === 'anchor'
+  return [
+    {
+      key: 'leave',
+      label: anchorRow ? 'Dissolve group' : 'Decouple',
+      confirm: true,
+      disabled: leaving.value,
+      confirmLabel: anchorRow
+        ? 'Click again to dissolve the group.'
+        : `Click again to decouple ${project.name}.`
+    }
+  ]
+})
+
+function onMenuSelect(key: string): void {
+  const project = menuProject.value
+  if (!project) return
+  if (key === 'link') confirmLink(project)
+  else if (key === 'leave') void confirmDecouple(project)
+}
+
+function confirmLink(project: Project): void {
+  const anchor = linkAnchor(project)
+  open.value = false
+  if (anchor) emit('link', anchor.id, project.id)
+}
+
+async function confirmDecouple(project: Project): Promise<void> {
+  leaving.value = true
+  actionError.value = ''
+  try {
+    const refusal = await props.leave(project.id)
+    if (refusal) actionError.value = refusal
+    else open.value = false
+  } finally {
+    leaving.value = false
+  }
+}
 
 watch(shown, () => {
   highlighted.value = Math.min(highlighted.value, Math.max(shown.value.length - 1, 0))
@@ -97,7 +260,8 @@ async function toggleOpen(): Promise<void> {
     return
   }
   query.value = ''
-  const active = props.projects.findIndex((p) => p.id === props.activeProjectId)
+  actionsFor.value = null
+  const active = shown.value.findIndex((p) => p.id === props.activeProjectId)
   highlighted.value = Math.max(active, 0)
   placed.value = false
   dropdownStyle.value = {}
@@ -149,10 +313,12 @@ function onDocumentClickOutside(event: MouseEvent): void {
 
 onMounted(async () => {
   document.addEventListener('click', onDocumentClickOutside, true)
+  window.addEventListener('pointerdown', onPointerDownFirst, true)
   home.value = await window.api.projects.home()
 })
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocumentClickOutside, true)
+  window.removeEventListener('pointerdown', onPointerDownFirst, true)
   listen(false)
 })
 </script>
@@ -198,53 +364,79 @@ onBeforeUnmount(() => {
           @keydown.escape="open = false"
         />
         <div ref="listRef" class="project-list" role="listbox">
-          <div
-            v-for="(project, i) in shown"
-            :key="project.id"
-            class="project-row"
-            role="option"
-            :aria-selected="project.id === activeProjectId"
-            :class="{
-              'is-active': project.id === activeProjectId,
-              'is-highlighted': i === highlighted
-            }"
-            @mouseenter="highlighted = i"
-          >
-            <button
-              type="button"
-              class="project-pick"
-              :title="project.path"
-              @click="pick(project.id)"
+          <template v-for="({ project, role }, i) in shownRows" :key="project.id">
+            <div
+              class="project-row"
+              role="option"
+              :aria-selected="project.id === activeProjectId"
+              :class="{
+                'is-active': project.id === activeProjectId,
+                'is-highlighted': i === highlighted,
+                'is-sibling': role === 'sibling'
+              }"
+              @mouseenter="highlighted = i"
+              @contextmenu="openActionsAt(project, $event)"
             >
-              <span class="active-dot" aria-hidden="true" />
-              <AppMonogram :name="project.name" :hue="projectHue(project)" />
-              <span class="project-text">
-                <span class="project-name">{{ project.name }}</span>
-                <span class="project-path">{{ parentLabel(project.path) }}</span>
-              </span>
-            </button>
-            <AppIconButton
-              v-if="deleteRefusal(project.id)"
-              class="delete"
-              icon="trash"
-              label="Delete project"
-              size="xs"
-              :title="deleteRefusal(project.id)"
-              disabled
-            />
-            <AppIconButton
-              v-else
-              :key="project.id"
-              class="delete"
-              icon="trash"
-              label="Delete project"
-              size="xs"
-              tone="danger"
-              confirm
-              confirm-label="Click again to delete. The folder is not touched, and lemongrass keeps its data for 30 days."
-              @confirm="remove(project.id)"
-            />
-          </div>
+              <button
+                type="button"
+                class="project-pick"
+                :title="project.path"
+                @click="pick(project.id)"
+              >
+                <span class="active-dot" aria-hidden="true" />
+                <AppMonogram :name="project.name" :hue="projectHue(project)" />
+                <span class="project-text">
+                  <span class="project-name">{{ project.name }}</span>
+                  <span class="project-path">{{ parentLabel(project.path) }}</span>
+                </span>
+                <AppBadge
+                  v-if="role === 'anchor'"
+                  class="anchor-badge"
+                  tone="neutral"
+                  size="sm"
+                  title="Every new tab of the group starts here"
+                >
+                  Anchor
+                </AppBadge>
+              </button>
+              <AppIconButton
+                v-if="hasActions(project)"
+                class="row-action"
+                label="Project actions"
+                :data-actions-for="project.id"
+                size="xs"
+                :pressed="actionsFor === project.id"
+                @click="toggleActions(project, $event)"
+              >
+                <svg viewBox="0 0 14 14" fill="currentColor" stroke="none">
+                  <circle cx="3" cy="7" r="1.1" />
+                  <circle cx="7" cy="7" r="1.1" />
+                  <circle cx="11" cy="7" r="1.1" />
+                </svg>
+              </AppIconButton>
+              <AppIconButton
+                v-if="deleteRefusal(project.id)"
+                class="delete"
+                icon="trash"
+                label="Delete project"
+                size="xs"
+                :title="deleteRefusal(project.id)"
+                disabled
+              />
+              <AppIconButton
+                v-else
+                :key="project.id"
+                class="delete"
+                icon="trash"
+                label="Delete project"
+                size="xs"
+                tone="danger"
+                confirm
+                confirm-label="Click again to delete. The folder is not touched, and lemongrass keeps its data for 30 days."
+                @confirm="remove(project.id)"
+              />
+            </div>
+          </template>
           <p v-if="projects.length === 0" class="sk-menu-empty">No projects yet.</p>
           <p v-else-if="shown.length === 0" class="sk-menu-empty">No match.</p>
         </div>
@@ -252,6 +444,22 @@ onBeforeUnmount(() => {
           <span class="icon">+</span>
           <span>Add project</span>
         </button>
+        <!-- Inside the dropdown, so its clicks count as inside and the switcher stays open behind it. -->
+        <AppContextMenu
+          v-if="actionsFor && menuAnchor && menuItems.length"
+          :anchor="menuAnchor"
+          :items="menuItems"
+          @select="onMenuSelect"
+          @close="closeActions"
+        >
+          <template v-if="!menuLinksTo" #note>
+            <AppBanner v-if="actionError" tone="danger">{{ actionError }}</AppBanner>
+            <p class="menu-note-text">
+              <MarkedText v-if="decoupleText" :parts="decoupleText" />
+              <template v-else>Checking the tabs working on it.</template>
+            </p>
+          </template>
+        </AppContextMenu>
       </div>
     </Teleport>
   </div>
@@ -389,14 +597,33 @@ onBeforeUnmount(() => {
 }
 
 /* Shown only on the row under the pointer or keyboard; hidden keeps its space, so the path's width
-   never jumps. */
-.delete {
+   never jumps. The actions toggle stays while its actions are unfolded. */
+.delete,
+.row-action {
   visibility: hidden;
 }
 
 .project-row.is-highlighted .delete,
-.project-row:focus-within .delete {
+.project-row:focus-within .delete,
+.project-row.is-highlighted .row-action,
+.project-row:focus-within .row-action,
+.row-action[aria-pressed='true'] {
   visibility: visible;
+}
+
+/* A sibling sits under its anchor, indented behind a rule so the group reads as one block. */
+.project-row.is-sibling {
+  margin-left: var(--space-4);
+  border-left: 1px solid var(--color-border-default);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
+.anchor-badge {
+  flex-shrink: 0;
+}
+
+.menu-note-text {
+  margin: 0;
 }
 
 .add-item {

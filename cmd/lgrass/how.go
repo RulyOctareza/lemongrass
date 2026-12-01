@@ -16,7 +16,7 @@ import (
 )
 
 func cmdHow(args []string) {
-	out, err := how.RenderEnv(howEnv(currentProject()), args)
+	out, err := how.RenderEnv(howEnv(workingProject()), args)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

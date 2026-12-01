@@ -49,6 +49,7 @@ import type {
   PtyExitPayload,
   Project,
   ProjectDeleteResult,
+  ProjectGroupResult,
   UiState,
   ThemeSetting,
   BiblioOpsResult,
@@ -253,7 +254,18 @@ const projects = {
   home: (): Promise<string> => ipcRenderer.invoke('projects:home'),
   liveShells: (): Promise<Record<string, number>> => ipcRenderer.invoke('projects:liveShells'),
   delete: (id: string): Promise<ProjectDeleteResult | null> =>
-    ipcRenderer.invoke('projects:delete', id)
+    ipcRenderer.invoke('projects:delete', id),
+  link: (anchorId: string, siblingId: string): Promise<ProjectGroupResult> =>
+    ipcRenderer.invoke('projects:link', anchorId, siblingId),
+  unlink: (siblingId: string): Promise<ProjectGroupResult> =>
+    ipcRenderer.invoke('projects:unlink', siblingId),
+  dissolve: (anchorId: string): Promise<ProjectGroupResult> =>
+    ipcRenderer.invoke('projects:dissolve', anchorId),
+  focus: (projectId: string): Promise<void> => ipcRenderer.invoke('projects:focus', projectId),
+  working: (tabIds: string[]): Promise<Record<string, string>> =>
+    ipcRenderer.invoke('projects:working', tabIds),
+  owners: (projectId: string): Promise<Record<string, string>> =>
+    ipcRenderer.invoke('projects:owners', projectId)
 }
 
 const workspaceLayouts = {

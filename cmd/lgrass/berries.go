@@ -49,7 +49,7 @@ func cmdBerries(args []string) {
 		fmt.Print(berriesUsage)
 		return
 	}
-	proj := currentProject()
+	proj := workingProject()
 	store := berries.Store{Dir: berries.StoreDir(config.Dir(), proj.ID)}
 	out, err := runBerries(&agent.Client{SocketPath: agent.SocketPath()}, proj, store, args)
 	if err != nil {

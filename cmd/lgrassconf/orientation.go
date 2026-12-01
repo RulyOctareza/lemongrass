@@ -23,6 +23,15 @@ var orientationFS embed.FS
 //go:embed convention/biblio.md
 var conventionText []byte
 
+// The sibling group paragraph, with {projects} filled in per group by lgrassd (internal/grouplaws). It is installed
+// once, outside the per-vendor loop, since it carries no vendor blocks and no convention text.
+//
+//go:embed group/paragraph.md
+var groupParagraph []byte
+
+// groupTemplateFile matches grouplaws.TemplateFile, the name lgrassd reads the template under.
+const groupTemplateFile = "group.md"
+
 func (k *keeper) orientationDir() string {
 	return filepath.Join(k.home, ".lemongrass", "orientation")
 }
@@ -97,7 +106,7 @@ func (k *keeper) loadOrientation() []skillFile {
 			files = append(files, skillFile{root: k.orientationDir(), path: path, content: content})
 		}
 	}
-	return files
+	return append(files, skillFile{root: k.orientationDir(), path: filepath.Join(k.orientationDir(), groupTemplateFile), content: groupParagraph})
 }
 
 func (k *keeper) managedFiles() []skillFile {

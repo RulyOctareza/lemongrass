@@ -19,7 +19,7 @@ import {
   isMarkdownPath,
   loadProjectFile,
   openProjectFile,
-  workspaceOf,
+  documentsOf,
   type ProjectRef
 } from '../workspace'
 import { projectImageUrl, renderReaderMarkdown } from '../readerMarkdown'
@@ -33,7 +33,7 @@ const props = defineProps<{
   tab: FileTab
 }>()
 
-const entry = computed(() => workspaceOf(props.project.id)?.files[props.tab.path])
+const entry = computed(() => documentsOf(props.project.id)?.files[props.tab.path])
 
 const imageSrc = computed(() => {
   const query = new URLSearchParams({

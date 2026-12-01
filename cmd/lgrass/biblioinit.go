@@ -25,7 +25,7 @@ func cmdBiblioInit(args []string) {
 		fmt.Fprintln(os.Stderr, "usage: lgrass biblio init")
 		os.Exit(1)
 	}
-	created, err := biblioInit(currentProject().Path)
+	created, err := biblioInit(workingProject().Path)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)

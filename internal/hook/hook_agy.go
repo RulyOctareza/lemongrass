@@ -152,5 +152,5 @@ func agyResumeLaws(store *session.Store, payload hookEvent) string {
 	if err := store.MarkReady(payload.TabID, mark); err != nil {
 		return ""
 	}
-	return lawsSummary(payload.Cwd)
+	return projectLaws(payload.Cwd)
 }

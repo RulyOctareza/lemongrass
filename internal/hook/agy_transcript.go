@@ -155,5 +155,12 @@ func agyCompactionContext(store *session.Store, payload hookEvent) ([]string, bo
 	if projectDir == "" {
 		projectDir = payload.Cwd
 	}
-	return []string{agyOrientation(store, payload.TabID), lawsSummary(projectDir)}, true
+	parts := []string{withGroupParagraph(agyOrientation(store, payload.TabID), projectDir), projectLaws(projectDir)}
+	if payload.SessionID != "" {
+		store.ClearLawsRead(payload.SessionID)
+	}
+	if note := workingProjectNote(store, payload.TabID); note != "" {
+		parts = append(parts, note)
+	}
+	return parts, true
 }
