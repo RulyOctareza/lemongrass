@@ -17,28 +17,41 @@ import (
 // askFileTimeout matches the policy read: the hook must never hold a tool call up for long, so a slow daemon means the model files the ask itself.
 const askFileTimeout = 500 * time.Millisecond
 
-// dangerMessage is the refusal the model sees. A shell command refused by a rule in ask mode is filed as a command ask here, without waiting for the answer, and the refusal says the request was sent. Every other verdict keeps the guard's own message.
-func dangerMessage(payload hookEvent, verdict guard.Verdict) string {
-	return dangerMessageWith(gatekeeper.SocketPath(), payload, verdict)
+// dangerResult is the refusal the model sees, as the hook result the behavior log reads. A shell command refused by a
+// rule in ask mode is filed as a command ask here, without waiting for the answer, and the refusal says the request
+// was sent. Every other verdict keeps the guard's own message.
+func dangerResult(payload hookEvent, verdict guard.Verdict) hookResult {
+	message, askID := dangerRefusal(gatekeeper.SocketPath(), payload, verdict)
+	result := newHookResult("PreToolUse", "deny", []string{message})
+	result.gate = gateDanger
+	result.verdict = &verdict
+	result.askID = askID
+	return result
 }
 
 func dangerMessageWith(socketPath string, payload hookEvent, verdict guard.Verdict) string {
+	message, _ := dangerRefusal(socketPath, payload, verdict)
+	return message
+}
+
+// dangerRefusal returns the refusal and the id of the ask it filed, empty when none was.
+func dangerRefusal(socketPath string, payload hookEvent, verdict guard.Verdict) (string, string) {
 	command, shell, ok := askableCommand(payload, verdict)
 	if !ok {
-		return verdict.Message()
+		return verdict.Message(), ""
 	}
 	return fileCommandAsk(socketPath, payload, verdict, command, shell)
 }
 
 // fileCommandAsk files command as an ask in its shell when it is one plain command, and returns the refusal the
-// model reads either way.
-func fileCommandAsk(socketPath string, payload hookEvent, verdict guard.Verdict, command, shell string) string {
+// model reads either way, with the filed ask's id.
+func fileCommandAsk(socketPath string, payload hookEvent, verdict guard.Verdict, command, shell string) (string, string) {
 	shape := simpleCommand
 	if shell == vault.AskShellPowerShell {
 		shape = simplePowerShellCommand
 	}
 	if _, simple := shape(command); !simple {
-		return askNotFiledMessage(verdict)
+		return askNotFiledMessage(verdict), ""
 	}
 	client := &gatekeeper.Client{SocketPath: socketPath, Timeout: askFileTimeout}
 	ask, err := client.CreateAsk(gatekeeper.AskRequest{
@@ -46,9 +59,9 @@ func fileCommandAsk(socketPath string, payload hookEvent, verdict guard.Verdict,
 		Command: command, Shell: shell, Rule: verdict.RuleID,
 	})
 	if err != nil {
-		return askFailedMessage(verdict, err)
+		return askFailedMessage(verdict, err), ""
 	}
-	return askFiledMessage(verdict, ask.ID)
+	return askFiledMessage(verdict, ask.ID), ask.ID
 }
 
 // askableCommand is the command an ask-mode verdict refused and the shell it runs in: the text the gate judged,

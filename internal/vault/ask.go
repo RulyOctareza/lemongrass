@@ -178,6 +178,9 @@ type askRecord struct {
 type AskStore struct {
 	OnChange      func()
 	OnUndelivered func(Ask)
+	// OnOutcome is called once for every ask that reaches answered, declined or expired, with when the human acted
+	// (an executed command's start) or when it expired.
+	OnOutcome func(a Ask, decidedAt time.Time)
 
 	mu      sync.Mutex
 	asks    map[string]*askRecord
@@ -193,9 +196,20 @@ func NewAskStore() *AskStore {
 type askEvents struct {
 	changed     bool
 	undelivered []Ask
+	outcomes    []askOutcome
+}
+
+type askOutcome struct {
+	ask       Ask
+	decidedAt time.Time
 }
 
 func (s *AskStore) fire(ev askEvents) {
+	for _, o := range ev.outcomes {
+		if s.OnOutcome != nil {
+			s.OnOutcome(o.ask, o.decidedAt)
+		}
+	}
 	for _, a := range ev.undelivered {
 		if s.OnUndelivered != nil {
 			s.OnUndelivered(a)
@@ -459,6 +473,11 @@ func (r *askRecord) snapshot() Ask {
 func (s *AskStore) finishLocked(r *askRecord, ev *askEvents) {
 	close(r.done)
 	ev.changed = true
+	decided := s.now()
+	if r.Type == AskCommand && r.State == AskAnswered && r.Result != nil && !r.Result.StartedAt.IsZero() {
+		decided = r.Result.StartedAt
+	}
+	ev.outcomes = append(ev.outcomes, askOutcome{ask: r.snapshot(), decidedAt: decided})
 	if r.waiters == 0 && !r.delivered && r.State != AskExpired {
 		ev.undelivered = append(ev.undelivered, r.snapshot())
 	}

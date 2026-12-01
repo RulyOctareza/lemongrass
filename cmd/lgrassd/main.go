@@ -53,6 +53,8 @@ func main() {
 		cmdStatusLineChain(os.Args[2:])
 	case "usage":
 		cmdUsage(os.Args[2:])
+	case "behavior":
+		cmdBehavior(os.Args[2:])
 	case "deps":
 		cmdDeps(os.Args[2:])
 	case "ssh":
@@ -105,6 +107,8 @@ COMMANDS
                                      Codex as JSON
   usage context                     Prints each Claude tab's context window use by tab id, and the directory
                                      the records live in, as JSON
+  behavior [on|off|clear]           Prints whether the behavior log is on and since when; on and off flip it,
+                                     clear removes every recorded row and keeps the switch and the key
   deps check --json [--fresh]       Checks the tools lemongrass needs from the OS and prints each one's path,
                                      version, origin and install offer as JSON; --fresh ignores the cache
   ssh keygen <path> [--comment <c>] Writes a new ed25519 key pair at path and path.pub, never replacing a

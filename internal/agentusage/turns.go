@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/faizalv/lemongrass/internal/agentconf"
+	"github.com/faizalv/lemongrass/internal/behavior"
 )
 
 // Turn is one exchange from a human prompt to the agent's stop: the input all its model requests sent, and how much
@@ -50,6 +51,20 @@ type turnLog struct {
 	LastMessage string `json:"last_message,omitempty"`
 	// Turns ends with the current turn, which may still be empty or growing.
 	Turns []Turn `json:"turns"`
+	// LoggedAt is the time of the latest request handed to the behavior log, kept across a rescan so a log read
+	// again from its start never records a request twice.
+	LoggedAt time.Time `json:"logged_at,omitzero"`
+	// Model is the latest model a Codex rollout named, which its token counts do not carry.
+	Model string `json:"model,omitempty"`
+	// requests are the requests read in this scan, for the behavior log.
+	requests []behavior.Request
+}
+
+// requestUsage is one model request as a vendor's log reports it; a nil field is one the vendor does not report.
+type requestUsage struct {
+	input, cacheRead         int64
+	write5m, write1h, output *int64
+	model                    string
 }
 
 // Turn logs sit in the context directory because the app watches it for changes, and the name carries a dot, so
@@ -110,7 +125,7 @@ func RecordTurns(home, tabID, sessionID, vendor, logPath string) error {
 	if log.Session != sessionID || log.Vendor != vendor || log.Path != logPath || log.Offset > info.Size() ||
 		log.HeadHash != rangeHash(f, 0, min(log.Offset, 256)) ||
 		log.BoundaryHash != rangeHash(f, max(log.Offset-256, 0), log.Offset) {
-		log = turnLog{Session: sessionID, Vendor: vendor, Path: logPath}
+		log = turnLog{Session: sessionID, Vendor: vendor, Path: logPath, LoggedAt: old.LoggedAt}
 	}
 	if _, err := f.Seek(log.Offset, io.SeekStart); err != nil {
 		return nil
@@ -124,6 +139,9 @@ func RecordTurns(home, tabID, sessionID, vendor, logPath string) error {
 		}
 		log.Offset += int64(len(line))
 		parse(&log, line)
+	}
+	if len(log.requests) > 0 && behavior.RecordRequests(home, sessionID, log.requests) == nil {
+		log.LoggedAt = log.requests[len(log.requests)-1].At
 	}
 	if n := len(log.Turns); n > turnsKept+1 {
 		log.Turns = log.Turns[n-turnsKept-1:]
@@ -205,19 +223,29 @@ func (l *turnLog) startTurn() {
 	l.Turns = append(l.Turns, Turn{Number: next})
 }
 
-// addRequest counts one model request in the current turn. Requests before the first prompt in the log, such as
-// those of a resumed session's earlier part, belong to no turn.
-func (l *turnLog) addRequest(input, cacheRead int64, at string) {
+// addRequest counts one model request in the current turn and keeps it for the behavior log when it is newer than
+// the last request logged. Requests before the first prompt in the log, such as those of a resumed session's earlier
+// part, belong to no turn.
+func (l *turnLog) addRequest(u requestUsage, at string) {
 	n := len(l.Turns)
-	if n == 0 || input <= 0 {
+	if n == 0 || u.input <= 0 {
 		return
 	}
 	t := &l.Turns[n-1]
-	t.Input += input
-	t.CacheRead += cacheRead
-	if ts, err := time.Parse(time.RFC3339Nano, at); err == nil {
-		t.EndedAt = ts.Unix()
+	t.Input += u.input
+	t.CacheRead += u.cacheRead
+	ts, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return
 	}
+	t.EndedAt = ts.Unix()
+	if !ts.After(l.LoggedAt) {
+		return
+	}
+	l.requests = append(l.requests, behavior.Request{
+		At: ts, Vendor: l.Vendor, Model: u.model, Turn: t.Number, Input: u.input, CacheRead: u.cacheRead,
+		CacheWrite5m: u.write5m, CacheWrite1h: u.write1h, Output: u.output,
+	})
 }
 
 type claudeLogLine struct {
@@ -228,11 +256,18 @@ type claudeLogLine struct {
 	IsCompactSummary bool   `json:"isCompactSummary"`
 	Message          *struct {
 		ID      string          `json:"id"`
+		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"`
 		Usage   *struct {
 			Input         int64 `json:"input_tokens"`
 			CacheCreation int64 `json:"cache_creation_input_tokens"`
 			CacheRead     int64 `json:"cache_read_input_tokens"`
+			Output        int64 `json:"output_tokens"`
+			// Split is the cache write by lifetime; older transcripts lack it.
+			Split *struct {
+				Write5m int64 `json:"ephemeral_5m_input_tokens"`
+				Write1h int64 `json:"ephemeral_1h_input_tokens"`
+			} `json:"cache_creation"`
 		} `json:"usage"`
 	} `json:"message"`
 }
@@ -258,7 +293,12 @@ func claudeTurnLine(l *turnLog, raw []byte) {
 			return
 		}
 		l.LastMessage = line.Message.ID
-		l.addRequest(u.Input+u.CacheCreation+u.CacheRead, u.CacheRead, line.Timestamp)
+		// Every line of one message repeats its final usage, so the first line seen is complete.
+		req := requestUsage{input: u.Input + u.CacheCreation + u.CacheRead, cacheRead: u.CacheRead, output: &u.Output, model: line.Message.Model}
+		if u.Split != nil {
+			req.write5m, req.write1h = &u.Split.Write5m, &u.Split.Write1h
+		}
+		l.addRequest(req, line.Timestamp)
 	}
 }
 
@@ -287,6 +327,7 @@ type agyLogStep struct {
 	CreatedAt string `json:"created_at"`
 	Input     int64  `json:"input_tokens"`
 	CacheRead int64  `json:"cache_read_tokens"`
+	Output    *int64 `json:"output_tokens"`
 }
 
 // agyTurnLine reads one Antigravity transcript step. Its input_tokens counts only the uncached part, so a request's
@@ -303,7 +344,7 @@ func agyTurnLine(l *turnLog, raw []byte) {
 	case step.Source == "USER_EXPLICIT" && step.Type == "USER_INPUT":
 		l.startTurn()
 	case step.Source == "MODEL" && step.Type == "PLANNER_RESPONSE":
-		l.addRequest(step.Input+step.CacheRead, step.CacheRead, step.CreatedAt)
+		l.addRequest(requestUsage{input: step.Input + step.CacheRead, cacheRead: step.CacheRead, output: step.Output}, step.CreatedAt)
 	}
 }
 
@@ -312,6 +353,7 @@ type codexLogLine struct {
 	Type      string `json:"type"`
 	Payload   struct {
 		Type            string `json:"type"`
+		Model           string `json:"model"`
 		TurnAttribution *struct {
 			Trigger string `json:"turn_trigger"`
 		} `json:"turn_attribution"`
@@ -320,8 +362,9 @@ type codexLogLine struct {
 				Tokens int64 `json:"total_tokens"`
 			} `json:"total_token_usage"`
 			Last *struct {
-				Input  int64 `json:"input_tokens"`
-				Cached int64 `json:"cached_input_tokens"`
+				Input  int64  `json:"input_tokens"`
+				Cached int64  `json:"cached_input_tokens"`
+				Output *int64 `json:"output_tokens"`
 			} `json:"last_token_usage"`
 		} `json:"info"`
 	} `json:"payload"`
@@ -330,11 +373,20 @@ type codexLogLine struct {
 // codexTurnLine reads one Codex rollout line. A turn starts when the human starts a task, and each token_count is
 // one response, whose input_tokens already includes its cached_input_tokens.
 func codexTurnLine(l *turnLog, raw []byte) {
-	if !bytes.Contains(raw, []byte(`"task_started"`)) && !bytes.Contains(raw, []byte(`"token_count"`)) {
+	if !bytes.Contains(raw, []byte(`"task_started"`)) && !bytes.Contains(raw, []byte(`"token_count"`)) && !bytes.Contains(raw, []byte(`"turn_context"`)) {
 		return
 	}
 	var line codexLogLine
-	if json.Unmarshal(raw, &line) != nil || line.Type != "event_msg" {
+	if json.Unmarshal(raw, &line) != nil {
+		return
+	}
+	if line.Type == "turn_context" {
+		if line.Payload.Model != "" {
+			l.Model = line.Payload.Model
+		}
+		return
+	}
+	if line.Type != "event_msg" {
 		return
 	}
 	switch line.Payload.Type {
@@ -352,6 +404,6 @@ func codexTurnLine(l *turnLog, raw []byte) {
 			return
 		}
 		l.LastMessage = total
-		l.addRequest(info.Last.Input, info.Last.Cached, line.Timestamp)
+		l.addRequest(requestUsage{input: info.Last.Input, cacheRead: info.Last.Cached, output: info.Last.Output, model: l.Model}, line.Timestamp)
 	}
 }

@@ -94,11 +94,14 @@ func Run(args []string, tabID string) {
 	}
 	proj, err := storeProject(payload, projectDir)
 	if err != nil {
+		var result hookResult
 		if event == "PreToolUse" && payload.TabID != "" {
 			if verdict := dangerDecision(payload); verdict != nil {
-				adapter.emit(newHookResult("PreToolUse", "deny", []string{dangerMessage(payload, *verdict)}))
+				result = dangerResult(payload, *verdict)
+				adapter.emit(result)
 			}
 		}
+		recordBehavior(event, payload, "", result)
 		os.Exit(0)
 	}
 
@@ -127,6 +130,7 @@ func Run(args []string, tabID string) {
 	}
 	recordCodexContext(store, event, payload)
 	recordTurns(store, event, payload)
+	recordBehavior(event, payload, proj.ID, result)
 	adapter.emit(result)
 }
 
@@ -206,20 +210,20 @@ func hookPreToolUse(store *session.Store, payload hookEvent, projectPath string)
 	// A gate a project sets applies to any call that reaches it, so a call is judged by every project in roots.
 	roots := callRoots(payload, projectPath)
 	if payload.ToolName == "EnterPlanMode" && anyBiblio(roots) {
-		return newHookResult("PreToolUse", "deny", []string{session.FormatPlanModeDeny()})
+		return newHookResult("PreToolUse", "deny", []string{session.FormatPlanModeDeny()}).refusedBy(gatePlanMode)
 	}
 
 	_, _, deny := thinkerGateDecision(store, payload)
 	if deny != "" {
-		return newHookResult("PreToolUse", "deny", []string{deny})
+		return newHookResult("PreToolUse", "deny", []string{deny}).refusedBy(gateThinker)
 	}
 	if deny := collaboratorGateDeny(store, payload); deny != "" {
-		return newHookResult("PreToolUse", "deny", []string{deny})
+		return newHookResult("PreToolUse", "deny", []string{deny}).refusedBy(gateCollaborator)
 	}
 
 	if payload.TabID != "" {
 		if verdict := dangerDecision(payload); verdict != nil {
-			return newHookResult("PreToolUse", "deny", []string{dangerMessage(payload, *verdict)})
+			return dangerResult(payload, *verdict)
 		}
 	}
 
@@ -229,17 +233,17 @@ func hookPreToolUse(store *session.Store, payload hookEvent, projectPath string)
 				continue
 			}
 			if deny := memoryFeedbackDeny(store, payload, root); deny != "" {
-				return newHookResult("PreToolUse", "deny", []string{deny})
+				return newHookResult("PreToolUse", "deny", []string{deny}).refusedBy(gateMemory)
 			}
 		}
 	}
 
 	if anyBiblio(roots) {
 		if deny := closeGateDeny(store, payload); deny != "" {
-			return newHookResult("PreToolUse", "deny", []string{deny})
+			return newHookResult("PreToolUse", "deny", []string{deny}).refusedBy(gateClose)
 		}
 		if deny := tempWriteDeny(payload, roots...); deny != "" {
-			return newHookResult("PreToolUse", "deny", []string{deny})
+			return newHookResult("PreToolUse", "deny", []string{deny}).refusedBy(gateTempWrite)
 		}
 	}
 

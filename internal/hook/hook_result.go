@@ -3,7 +3,11 @@
 
 package hook
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/faizalv/lemongrass/internal/guard"
+)
 
 type hookResult struct {
 	EventName                string
@@ -12,6 +16,18 @@ type hookResult struct {
 	AdditionalContext        string
 	// BlockReason, when set, rejects a UserPromptSubmit and is shown to the human in place of the prompt.
 	BlockReason string
+
+	// gate names the gate that refused a PreToolUse, with the danger gate's verdict and the ask it filed, for the
+	// behavior log; none of it reaches the agent.
+	gate    string
+	verdict *guard.Verdict
+	askID   string
+}
+
+// refusedBy marks a deny result with the gate that made it.
+func (r hookResult) refusedBy(gate string) hookResult {
+	r.gate = gate
+	return r
 }
 
 func newHookResult(eventName, permissionDecision string, parts []string) hookResult {

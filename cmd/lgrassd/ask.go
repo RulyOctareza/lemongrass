@@ -104,6 +104,7 @@ func wireAsks(asks *vault.AskStore, svc *vault.Service) {
 	hinter := newAskHinter()
 	asks.OnChange = hinter.Notify
 	asks.OnUndelivered = func(a vault.Ask) { go deliverAskAnswer(a) }
+	asks.OnOutcome = recordAskOutcome
 	go func() {
 		ticker := time.NewTicker(askSweepEvery)
 		defer ticker.Stop()
