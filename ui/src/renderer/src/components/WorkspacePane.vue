@@ -6,7 +6,6 @@ import {
   AppActivity,
   AppBanner,
   AppButton,
-  AppCapsule,
   AppConfirmButton,
   AppIcon,
   AppIconButton,
@@ -80,8 +79,7 @@ import type { UsageWindow, WorkgroupInfo } from '../../../preload/types'
 import type { DropZone, EdgeZone } from '../layoutTree'
 import { currentTabDrag, startTabDrag } from '../tabDrag'
 import { tabActivity } from '../tabStates'
-import { workingProjectOf } from '../workingProjects'
-import { projectHue } from '../projectHues'
+import { groupMembersOf, workingProjectOf } from '../workingProjects'
 import type { WorkspaceLayoutNode, WorkspaceTab } from '../../../preload/types'
 
 type Leaf = Extract<WorkspaceLayoutNode, { type: 'leaf' }>
@@ -111,10 +109,28 @@ const shellGroup = computed(() => {
   return active?.kind === 'shell' ? tabBand(props.project.id, active) : null
 })
 
-// Shown only while the tab works on a linked project other than the one it launched in.
+// Every shell of a sibling group names the project it works on, launched or switched there, since a group tab can
+// work in any member and the launch folder alone does not say which.
 const shellWorking = computed(() => {
   const active = props.leaf.tabs.find((tab) => tab.id === props.leaf.activeTabId)
-  return active?.kind === 'shell' ? workingProjectOf(active.id) : undefined
+  if (active?.kind !== 'shell') return undefined
+  const members = groupMembersOf(props.project.id)
+  if (!members) return undefined
+  const launch = tabProjectRef(props.project, active)
+  const working = workingProjectOf(active.id, launch.id)
+  if (!working) return undefined
+  const others = members.filter((p) => p.id !== working.project.id).map((p) => p.name)
+  // Two names at most, so a large group keeps the tooltip to one line; the switcher lists the whole group.
+  const linked =
+    others.length > 2
+      ? `${others.slice(0, 2).join(', ')} and ${others.length - 2} more`
+      : others.join(' and ')
+  const from = members.find((p) => p.id === launch.id)
+  const tip = `This tab works in ${working.project.name}, linked with ${linked}.`
+  return {
+    project: working.project,
+    tip: working.switched && from ? `${tip} It switched here from ${from.name}.` : tip
+  }
 })
 
 const shellAccount = computed(() => {
@@ -919,13 +935,9 @@ onBeforeUnmount(() => {
           {{ shellGroup.groupName }}
         </span>
       </span>
-      <span v-if="shellWorking" v-tip="`Working on ${shellWorking.name}`" class="strip-item">
-        Working on
-        <AppCapsule
-          class="strip-capsule"
-          :label="shellWorking.name"
-          :hue="projectHue(shellWorking)"
-        />
+      <span v-if="shellWorking" v-tip="shellWorking.tip" class="strip-item">
+        <StripIcon name="home" />
+        {{ shellWorking.project.name }}
       </span>
       <span v-if="shellUsage" v-tip="shellUsage.title" class="strip-item">
         <StripIcon name="usage" />

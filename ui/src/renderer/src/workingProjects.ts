@@ -3,12 +3,13 @@
 
 import { reactive } from 'vue'
 import { onTabState } from './tabStates'
+import { groupOf } from './projectGroups'
 import type { Project } from '../../preload/types'
 
 const POLL_MS = 5_000
 
-// Tab id to the project a group tab is working on, for tabs working away from where they launched. lgrassd holds
-// it and only `lgrass project switch` changes it, so it is read, polled while a group is shown and after a turn.
+// Tab id to the project a group tab switched to, for tabs working away from where they launched. lgrassd holds it
+// and only `lgrass project switch` changes it, so it is read, polled while a group is shown and after a turn.
 const workingByTab = reactive<Record<string, string>>({})
 
 let tabIdsOf: () => string[] = () => []
@@ -22,10 +23,19 @@ export function setWorkingProjects(projects: Project[]): void {
   for (const project of projects) projectsById[project.id] = project
 }
 
-// The project a tab works on when it is not the one it launched in.
-export function workingProjectOf(tabId: string): Project | undefined {
-  const id = workingByTab[tabId]
-  return id ? projectsById[id] : undefined
+// The members of the group a project belongs to, anchor first, or undefined outside a group.
+export function groupMembersOf(projectId: string): Project[] | undefined {
+  return groupOf(Object.values(projectsById), projectId)?.members
+}
+
+// The project a tab works on: the one it switched to, else the one it launched in, since lgrassd lists only switches.
+export function workingProjectOf(
+  tabId: string,
+  launchId: string
+): { project: Project; switched: boolean } | undefined {
+  const switchedTo = workingByTab[tabId]
+  const project = projectsById[switchedTo ?? launchId]
+  return project && { project, switched: switchedTo !== undefined && switchedTo !== launchId }
 }
 
 export async function refreshWorking(): Promise<void> {
