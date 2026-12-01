@@ -23,8 +23,16 @@ const props = withDefaults(
     tone?: 'error' | 'jade'
     // Passed to AppButton; a bare root (no variant) takes its size from the caller.
     size?: 'xs' | 'sm' | 'md'
+    // The tooltip while idle, shown by AppTooltipHost instead of a native title.
+    title?: string
   }>(),
-  { confirmLabel: 'Click again to confirm', variant: undefined, tone: 'error', size: 'md' }
+  {
+    confirmLabel: 'Click again to confirm',
+    variant: undefined,
+    tone: 'error',
+    size: 'md',
+    title: undefined
+  }
 )
 
 const emit = defineEmits<{ confirm: [] }>()
@@ -50,6 +58,8 @@ const root = computed(() =>
 )
 const armed = computed(() => state.value === 'armed')
 const calloutShown = computed(() => armed.value || explained.value)
+// Dropped once the confirm starts, since it would cover the callout that already says the same.
+const tip = computed(() => (state.value === 'idle' ? props.title : undefined))
 
 const rootRef = ref<HTMLElement | { $el: HTMLElement } | null>(null)
 const calloutRef = ref<HTMLElement | null>(null)
@@ -128,19 +138,20 @@ onBeforeUnmount(() => {
 </script>
 
 <!-- type="button" comes first so a caller can override it, and so a confirm inside a form never
-     submits it on the first click. The native tooltip is dropped once the confirm starts, since it
-     would cover the callout that already says the same thing. -->
+     submits it on the first click. -->
 <template>
   <component
     :is="root.is"
     ref="rootRef"
     type="button"
-    v-bind="{ ...attrs, ...(root.variant ? { variant: root.variant, size } : {}) }"
+    v-bind="{
+      ...attrs,
+      ...(root.variant ? { variant: root.variant, size, title: tip } : { 'data-tip': tip })
+    }"
     class="app-confirm"
     :class="{ 'is-nudging': nudging }"
     :data-confirm="state"
     :data-tone="tone"
-    :title="state === 'idle' ? attrs.title : undefined"
     :aria-label="armed ? confirmLabel : attrs['aria-label']"
     :style="{ '--confirm-delay': `${CONFIRM_DELAY_MS}ms` }"
     @click="onClick"

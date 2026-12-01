@@ -15,8 +15,10 @@ withDefaults(
     size?: 'sm' | 'md'
     mono?: boolean
     icon?: 'search'
+    // The tooltip, shown by AppTooltipHost instead of a native title.
+    title?: string
   }>(),
-  { size: 'md', mono: false, icon: undefined }
+  { size: 'md', mono: false, icon: undefined, title: undefined }
 )
 
 // The native input always hands back a string, so .number is applied here the way Vue applies it
@@ -74,7 +76,13 @@ defineExpose({
     :style="rootStyle"
   >
     <AppIcon v-if="icon === 'search'" class="app-input-icon" name="search" :size="13" />
-    <input ref="element" v-model="model" class="app-input-field" v-bind="inputAttrs" />
+    <input
+      ref="element"
+      v-model="model"
+      class="app-input-field"
+      v-bind="inputAttrs"
+      :data-tip="title"
+    />
     <span v-if="isNumber" class="app-input-steps">
       <button
         type="button"

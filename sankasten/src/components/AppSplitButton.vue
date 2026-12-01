@@ -16,8 +16,10 @@ withDefaults(
     items: MenuItem[]
     menuLabel?: string
     size?: 'sm' | 'md'
+    // The main part's tooltip; the chevron's is menuLabel.
+    title?: string
   }>(),
-  { variant: 'ghost', disabled: false, menuLabel: 'More actions', size: 'md' }
+  { variant: 'ghost', disabled: false, menuLabel: 'More actions', size: 'md', title: undefined }
 )
 
 const emit = defineEmits<{
@@ -71,6 +73,7 @@ defineExpose({ el: root })
       :size="size"
       class="split-main"
       :disabled="disabled"
+      :title="title"
       @click="emit('click', $event)"
     >
       <span class="split-label"><slot /></span>

@@ -19,8 +19,17 @@ const props = withDefaults(
     // Work started by this button is running: a spinner takes the label's place and clicks are
     // ignored. The button stays enabled, so leave disabled off while busy or it fades.
     busy?: boolean
+    // The tooltip, shown by AppTooltipHost instead of a native title.
+    title?: string
   }>(),
-  { variant: 'ghost', size: 'md', tone: 'neutral', pressed: undefined, busy: false }
+  {
+    variant: 'ghost',
+    size: 'md',
+    tone: 'neutral',
+    pressed: undefined,
+    busy: false,
+    title: undefined
+  }
 )
 
 const el = ref<HTMLButtonElement | null>(null)
@@ -48,6 +57,7 @@ defineExpose({ focus: () => el.value?.focus() })
     ]"
     :aria-pressed="pressed"
     :aria-busy="busy || undefined"
+    :data-tip="title"
     @click="holdWhileBusy"
   >
     <span class="content"><slot /></span>

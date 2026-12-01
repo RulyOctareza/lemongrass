@@ -2,15 +2,15 @@
 <!-- Copyright (C) 2026 The Sankasten Authors -->
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import AppConfirmButton from './AppConfirmButton.vue'
 import AppIcon from './AppIcon.vue'
 import AppSpinner from './AppSpinner.vue'
 import type { AppIconName } from '../icons/appIcons'
 
 // A square button holding only a glyph, for navigation, toggles and row actions. The label is
-// required because it is the button's only name: it becomes the title and the aria-label. A
-// caller's own title attribute still wins as the tooltip, for a disabled reason.
+// required because it is the button's only name: it becomes the tooltip and the aria-label. A
+// caller's own title still wins as the tooltip, for a disabled reason.
 const props = withDefaults(
   defineProps<{
     // An app-wide glyph; without it the default slot draws the glyph (any icon component or a
@@ -33,6 +33,8 @@ const props = withDefaults(
     // A small status dot on the glyph's top right corner, for a status on a small glyph where a
     // count badge would cover it.
     dot?: 'accent' | 'info' | 'success' | 'danger'
+    // The tooltip when it should say more than the label, such as why the button is disabled.
+    title?: string
   }>(),
   {
     icon: undefined,
@@ -43,11 +45,14 @@ const props = withDefaults(
     busy: false,
     confirm: false,
     confirmLabel: 'Click again to confirm',
-    dot: undefined
+    dot: undefined,
+    title: undefined
   }
 )
 
 const emit = defineEmits<{ click: [event: MouseEvent]; confirm: [] }>()
+
+const tip = computed(() => props.title ?? props.label)
 
 const el = ref<HTMLButtonElement | { $el: HTMLButtonElement } | null>(null)
 
@@ -82,11 +87,10 @@ defineExpose({
       `tone-${tone}`,
       { 'is-pressed': pressed, 'is-busy': busy }
     ]"
-    :title="label"
     :aria-label="label"
     :aria-pressed="pressed"
     :aria-busy="busy || undefined"
-    v-bind="confirm ? { confirmLabel } : {}"
+    v-bind="confirm ? { confirmLabel, title: tip } : { 'data-tip': tip }"
     @click="onClick"
     @confirm="onConfirm"
   >

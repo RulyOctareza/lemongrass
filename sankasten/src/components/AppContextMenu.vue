@@ -96,7 +96,7 @@ onBeforeUnmount(() => {
         class="menu-item"
         role="menuitem"
         :disabled="item.disabled"
-        :title="item.title"
+        :data-tip="item.title"
         @click="emit('select', item.key)"
       >
         <svg

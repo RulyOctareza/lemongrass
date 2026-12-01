@@ -43,7 +43,7 @@ const emit = defineEmits<{ close: [] }>()
     type="button"
     class="app-tab-close"
     :class="`size-${size}`"
-    :title="label"
+    :data-tip="label"
     :aria-label="label"
     @click.stop="emit('close')"
   >

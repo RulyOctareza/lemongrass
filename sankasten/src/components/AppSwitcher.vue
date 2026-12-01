@@ -50,6 +50,8 @@ const props = withDefaults(
     // Prefers opening upward, for a trigger near the bottom of the window; either way the dropdown
     // takes the side with room.
     above?: boolean
+    // The trigger's tooltip, shown by AppTooltipHost instead of a native title.
+    title?: string
   }>(),
   {
     label: undefined,
@@ -59,7 +61,8 @@ const props = withDefaults(
     disabled: false,
     searchable: false,
     searchPlaceholder: 'Search',
-    above: false
+    above: false,
+    title: undefined
   }
 )
 
@@ -191,6 +194,7 @@ onBeforeUnmount(() => {
       "
       :aria-expanded="open"
       :disabled="disabled"
+      :data-tip="title"
       @click="toggleOpen"
     >
       <IconFrame v-if="activeItem?.icon && !label" class="item-icon" :size="13">
@@ -232,7 +236,7 @@ onBeforeUnmount(() => {
             type="button"
             class="sk-menu-row pinned"
             :class="{ 'is-active': item.id === activeId }"
-            :title="item.disabled ?? item.title"
+            :data-tip="item.disabled ?? item.title"
             :disabled="!!item.disabled"
             @click="pick(item.id)"
             @mouseenter="emit('point', item.id)"
@@ -260,7 +264,7 @@ onBeforeUnmount(() => {
               type="button"
               class="sk-menu-row"
               :class="{ 'is-active': item.id === activeId }"
-              :title="item.disabled ?? item.title"
+              :data-tip="item.disabled ?? item.title"
               :disabled="!!item.disabled"
               @click="pick(item.id)"
               @mouseenter="emit('point', item.id)"

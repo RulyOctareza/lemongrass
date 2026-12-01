@@ -6,8 +6,8 @@ import AppIcon from './AppIcon.vue'
 
 // A value in a pill, such as a table name or a path in a list of chips. It is a value, not a
 // control, so it keeps one small height of its own instead of the control scale; set chips in a
-// wrapping flex row. Attributes and listeners (tabindex, title, @mouseenter) fall through to the
-// root, so a caller can make a chip focusable and hang a popover on it.
+// wrapping flex row. Attributes and listeners (tabindex, @mouseenter) fall through to the root,
+// so a caller can make a chip focusable and hang a popover on it.
 withDefaults(
   defineProps<{
     // default is surface-2; quiet is surface-3 with secondary text (a read-only value or a global
@@ -26,6 +26,8 @@ withDefaults(
     // Shows the remove glyph, which emits remove; removeLabel is its title and aria-label.
     removable?: boolean
     removeLabel?: string
+    // The tooltip, shown by AppTooltipHost instead of a native title.
+    title?: string
   }>(),
   {
     tone: 'default',
@@ -35,7 +37,8 @@ withDefaults(
     subpath: undefined,
     actionLabel: undefined,
     removable: false,
-    removeLabel: 'Remove'
+    removeLabel: 'Remove',
+    title: undefined
   }
 )
 
@@ -43,7 +46,7 @@ const emit = defineEmits<{ remove: []; action: [] }>()
 </script>
 
 <template>
-  <span class="app-chip" :class="[`tone-${tone}`, { mono, struck }]">
+  <span class="app-chip" :class="[`tone-${tone}`, { mono, struck }]" :data-tip="title">
     <span class="chip-value"
       ><template v-if="subpath"
         ><strong class="chip-main"><slot /></strong>/{{ subpath }}</template
@@ -57,7 +60,7 @@ const emit = defineEmits<{ remove: []; action: [] }>()
       v-if="removable"
       type="button"
       class="chip-remove"
-      :title="removeLabel"
+      :data-tip="removeLabel"
       :aria-label="removeLabel"
       @click="emit('remove')"
     >

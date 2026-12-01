@@ -34,6 +34,12 @@ const size: PropDoc = {
   doc: 'Control height from --control-h-sm or --control-h-md. sm for dense surfaces.'
 }
 
+const tip: PropDoc = {
+  name: 'title',
+  type: 'string',
+  doc: 'The tooltip, drawn by AppTooltipHost from data-tip; never a native title.'
+}
+
 export const DOCS: Record<string, ComponentDoc> = {
   AppButton: {
     name: 'AppButton',
@@ -63,7 +69,8 @@ export const DOCS: Record<string, ComponentDoc> = {
         type: 'boolean',
         default: 'false',
         doc: "Work it started is running: a spinner takes the label's place at full opacity, the button keeps its size, and clicks are ignored. Leave disabled off while busy."
-      }
+      },
+      tip
     ],
     slots: [{ name: 'default', type: '', doc: 'The label.' }],
     notes: ['Exposes focus(). Layout tweaks go in a call-site class, never its height or padding.']
@@ -71,7 +78,7 @@ export const DOCS: Record<string, ComponentDoc> = {
   AppIconButton: {
     name: 'AppIconButton',
     summary:
-      'A square button holding only a glyph, for navigation, toggles and row actions. The label is required: it is the title and the aria-label.',
+      'A square button holding only a glyph, for navigation, toggles and row actions. The label is required: it is the tooltip and the aria-label.',
     props: [
       {
         name: 'icon',
@@ -81,7 +88,7 @@ export const DOCS: Record<string, ComponentDoc> = {
       {
         name: 'label',
         type: 'string',
-        doc: 'Required. Title and aria-label. A title attribute from the caller wins as the tooltip, for a disabled reason.'
+        doc: 'Required. The tooltip and aria-label. A title from the caller wins as the tooltip, for a disabled reason.'
       },
       rowSize,
       {
@@ -123,6 +130,10 @@ export const DOCS: Record<string, ComponentDoc> = {
         name: 'dot',
         type: "'accent' | 'info' | 'success' | 'danger'",
         doc: 'A 5px status dot on the glyph’s top right corner, for a status on a small glyph where a count would cover it.'
+      },
+      {
+        ...tip,
+        doc: 'The tooltip when it should say more than the label, such as a disabled reason; label when absent.'
       }
     ],
     events: [
@@ -170,7 +181,11 @@ export const DOCS: Record<string, ComponentDoc> = {
         default: "'Click again to confirm'",
         doc: 'The callout prompt and aria-label while armed. The native tooltip is hidden while confirming. Start it with "Click again".'
       },
-      { ...rowSize, doc: 'Passed to AppButton when a variant is set.' }
+      { ...rowSize, doc: 'Passed to AppButton when a variant is set.' },
+      {
+        ...tip,
+        doc: 'The tooltip while idle; dropped once the confirm starts, since the callout takes over.'
+      }
     ],
     events: [{ name: 'confirm', type: '', doc: 'The armed click.' }],
     slots: [
@@ -233,7 +248,7 @@ export const DOCS: Record<string, ComponentDoc> = {
       {
         name: 'label',
         type: 'string',
-        doc: 'Required. Title and aria-label, such as "Close notes.txt".'
+        doc: 'Required. Tooltip and aria-label, such as "Close notes.txt".'
       },
       { name: 'dirty', type: 'boolean', default: 'false', doc: 'Unsaved work behind the tab.' },
       {
@@ -254,7 +269,7 @@ export const DOCS: Record<string, ComponentDoc> = {
       {
         name: 'label',
         type: 'string',
-        doc: 'Required. What a click does, such as "Show editor, 2 files open"; title and aria-label.'
+        doc: 'Required. What a click does, such as "Show editor, 2 files open"; tooltip and aria-label.'
       },
       {
         name: 'side',
@@ -287,7 +302,13 @@ export const DOCS: Record<string, ComponentDoc> = {
       },
       size,
       { name: 'disabled', type: 'boolean', default: 'false', doc: 'Both parts.' },
-      { name: 'menuLabel', type: 'string', default: "'More actions'", doc: 'Title of the chevron.' }
+      {
+        name: 'menuLabel',
+        type: 'string',
+        default: "'More actions'",
+        doc: 'Tooltip and aria-label of the chevron.'
+      },
+      { ...tip, doc: 'The main part’s tooltip; the chevron’s is menuLabel.' }
     ],
     events: [
       { name: 'click', type: 'MouseEvent', doc: 'The main part.' },
@@ -300,7 +321,7 @@ export const DOCS: Record<string, ComponentDoc> = {
     summary: 'A bare icon that opens a menu of rarer actions, square at the control height.',
     props: [
       { name: 'items', type: 'MenuItem[]', doc: 'The menu.' },
-      { name: 'label', type: 'string', doc: 'Title and aria-label.' },
+      { name: 'label', type: 'string', doc: 'Tooltip and aria-label.' },
       size,
       { name: 'disabled', type: 'boolean', default: 'false', doc: '' }
     ],
@@ -341,7 +362,8 @@ export const DOCS: Record<string, ComponentDoc> = {
         name: 'icon',
         type: "'search'",
         doc: 'A leading search glyph inside the frame, for a filter box.'
-      }
+      },
+      tip
     ],
     notes: [
       'type="number" draws its own step buttons. Exposes focus(), select() and el; type a template ref as AppInputHandle.'
@@ -386,7 +408,8 @@ export const DOCS: Record<string, ComponentDoc> = {
       { name: 'label', type: 'string', doc: 'Fixed trigger text instead of the active label.' },
       { name: 'addLabel', type: 'string', doc: 'An add row at the end of the list.' },
       { name: 'disabled', type: 'boolean', default: 'false', doc: '' },
-      { name: 'above', type: 'boolean', doc: 'Prefer opening above.' }
+      { name: 'above', type: 'boolean', doc: 'Prefer opening above.' },
+      { ...tip, doc: 'The trigger’s tooltip, such as the full value behind a short label.' }
     ],
     events: [
       { name: 'select', type: 'string', doc: 'The picked id.' },
@@ -437,7 +460,8 @@ export const DOCS: Record<string, ComponentDoc> = {
         default: 'false',
         doc: 'The partly checked state of a select-all box; wins over checked.'
       },
-      size
+      size,
+      tip
     ]
   },
   AppPad: {
@@ -465,7 +489,8 @@ export const DOCS: Record<string, ComponentDoc> = {
         type: "'sm' | 'md'",
         default: "'md'",
         doc: 'md is a square tile with a 24px glyph; sm a compact row with a 16px glyph beside the label and detail, for a grid that keeps growing.'
-      }
+      },
+      tip
     ],
     slots: [
       { name: 'icon', type: '', doc: 'The glyph, any svg drawn 24px high, 16px at sm.' },
@@ -504,19 +529,20 @@ export const DOCS: Record<string, ComponentDoc> = {
       {
         name: 'alert',
         type: 'string',
-        doc: 'A red "!" pill after the count; the text is its title and accessible name.'
+        doc: 'A red "!" pill after the count; the text is its tooltip and accessible name.'
       },
       {
         name: 'dot',
         type: 'string',
-        doc: 'A small amber dot for something new and not urgent, such as an available update; the text is its title and accessible name.'
+        doc: 'A small amber dot for something new and not urgent, such as an available update; the text is its tooltip and accessible name.'
       },
       {
         name: 'expanded',
         type: 'boolean',
         doc: 'For an entry that folds a section: trailing chevron and aria-expanded.'
       },
-      size
+      size,
+      tip
     ],
     slots: [
       { name: 'icon', type: '', doc: 'The leading glyph, drawn 13px tall.' },
@@ -600,8 +626,9 @@ export const DOCS: Record<string, ComponentDoc> = {
         name: 'removeLabel',
         type: 'string',
         default: "'Remove'",
-        doc: 'Title and aria-label of the remove glyph.'
-      }
+        doc: 'Tooltip and aria-label of the remove glyph.'
+      },
+      tip
     ],
     events: [
       { name: 'remove', type: '', doc: '' },
@@ -621,7 +648,8 @@ export const DOCS: Record<string, ComponentDoc> = {
         default: "'accent'",
         doc: ''
       },
-      { name: 'size', type: "'sm' | 'md'", default: "'md'", doc: '16px or 18px tall.' }
+      { name: 'size', type: "'sm' | 'md'", default: "'md'", doc: '16px or 18px tall.' },
+      tip
     ]
   },
   AppEmptyState: {

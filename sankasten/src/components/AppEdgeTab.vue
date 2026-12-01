@@ -24,7 +24,7 @@ withDefaults(
     type="button"
     class="app-edge-tab"
     :class="`side-${side}`"
-    :title="label"
+    :data-tip="label"
     :aria-label="label"
   >
     <span v-if="$slots.icon" class="icon"><slot name="icon" /></span>

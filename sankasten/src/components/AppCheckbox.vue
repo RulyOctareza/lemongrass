@@ -8,8 +8,10 @@ withDefaults(
     checked: boolean
     indeterminate?: boolean
     size?: 'sm' | 'md'
+    // The tooltip, shown by AppTooltipHost instead of a native title.
+    title?: string
   }>(),
-  { indeterminate: false, size: 'md' }
+  { indeterminate: false, size: 'md', title: undefined }
 )
 </script>
 
@@ -20,6 +22,7 @@ withDefaults(
     class="app-check"
     :class="`size-${size}`"
     :aria-checked="indeterminate ? 'mixed' : checked"
+    :data-tip="title"
   >
     <span class="box" aria-hidden="true">
       <svg

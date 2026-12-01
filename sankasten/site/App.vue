@@ -3,7 +3,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { AppNavItem } from '../src'
+import { AppNavItem, AppTooltipHost } from '../src'
 import ActionsSection from './sections/ActionsSection.vue'
 import DisplaySection from './sections/DisplaySection.vue'
 import FieldsSection from './sections/FieldsSection.vue'
@@ -96,6 +96,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHash))
         <DisplaySection />
       </div>
     </main>
+    <AppTooltipHost />
   </div>
 </template>
 

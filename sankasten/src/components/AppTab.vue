@@ -44,7 +44,7 @@ function onKey(event: KeyboardEvent): void {
     role="tab"
     tabindex="0"
     :aria-selected="active"
-    :title="title ?? label"
+    :data-tip="title ?? label"
     @click="emit('select')"
     @keydown="onKey"
   >

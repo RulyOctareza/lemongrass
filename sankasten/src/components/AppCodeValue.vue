@@ -32,7 +32,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     type="button"
     class="code-value"
     :class="{ copied }"
-    :title="copied ? 'Copied' : `${value}\nClick to copy`"
+    :data-tip="copied ? 'Copied' : `${value}\nClick to copy`"
     :aria-label="`Copy ${value}`"
     @click="copy"
   >

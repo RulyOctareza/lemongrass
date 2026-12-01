@@ -46,7 +46,7 @@ function onKey(event: KeyboardEvent): void {
       type="button"
       class="capsule-head"
       :aria-expanded="expanded"
-      :title="label"
+      :data-tip="label"
       @click="mosaic?.toggle(label)"
     >
       <span

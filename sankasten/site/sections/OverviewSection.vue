@@ -31,7 +31,9 @@ import { AppButton, AppIconButton, AppInput } from 'sankasten'</code></pre>
       </li>
       <li>
         Let attributes and listeners fall through to the native element, so <code>disabled</code>,
-        <code>title</code>, <code>@click</code> and <code>aria-*</code> work without props.
+        <code>@click</code> and <code>aria-*</code> work without props. A tooltip is a
+        <code>title</code> prop rendered as <code>data-tip</code>, never a native
+        <code>title</code>, so <code>AppTooltipHost</code> draws it.
       </li>
       <li>
         Draw a glyph from <code>AppIcon</code> or a component on <code>IconFrame</code>, never an

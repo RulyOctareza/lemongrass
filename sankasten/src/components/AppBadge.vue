@@ -8,13 +8,15 @@ withDefaults(
   defineProps<{
     tone?: 'accent' | 'info' | 'success' | 'danger' | 'neutral'
     size?: 'sm' | 'md'
+    // The tooltip, shown by AppTooltipHost instead of a native title.
+    title?: string
   }>(),
-  { tone: 'accent', size: 'md' }
+  { tone: 'accent', size: 'md', title: undefined }
 )
 </script>
 
 <template>
-  <span class="app-badge" :class="[`tone-${tone}`, `size-${size}`]"
+  <span class="app-badge" :class="[`tone-${tone}`, `size-${size}`]" :data-tip="title"
     ><span class="badge-text"><slot /></span
   ></span>
 </template>

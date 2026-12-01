@@ -30,6 +30,8 @@ withDefaults(
     // open, and aria-expanded.
     expanded?: boolean
     size?: 'sm' | 'md'
+    // The tooltip, shown by AppTooltipHost instead of a native title.
+    title?: string
   }>(),
   {
     label: undefined,
@@ -41,26 +43,28 @@ withDefaults(
     alert: undefined,
     dot: undefined,
     expanded: undefined,
-    size: 'md'
+    size: 'md',
+    title: undefined
   }
 )
 </script>
 
-<!-- Attributes and listeners, @click and title included, fall through to the native button. -->
+<!-- Attributes and listeners, @click included, fall through to the native button. -->
 <template>
   <button
     type="button"
     class="app-nav-item"
     :class="[`size-${size}`, `tone-${tone}`, { active }]"
     :aria-expanded="expanded"
+    :data-tip="title"
   >
     <span v-if="$slots.icon" class="nav-icon"><slot name="icon" /></span>
     <span class="nav-label"
       ><slot>{{ label }}</slot></span
     >
-    <span class="nav-state" :title="state">{{ state }}</span>
+    <span class="nav-state" :data-tip="state">{{ state }}</span>
     <slot name="trailing" />
-    <span v-if="dot" class="nav-dot" role="img" :aria-label="dot" :title="dot" />
+    <span v-if="dot" class="nav-dot" role="img" :aria-label="dot" :data-tip="dot" />
     <AppBadge
       v-if="count"
       :tone="tone === 'danger' ? 'danger' : 'accent'"

@@ -15,8 +15,17 @@ withDefaults(
     tone?: 'neutral' | 'accent' | 'success' | 'danger'
     selected?: boolean
     size?: 'sm' | 'md'
+    // The tooltip, shown by AppTooltipHost instead of a native title.
+    title?: string
   }>(),
-  { detail: undefined, mono: false, tone: 'neutral', selected: false, size: 'md' }
+  {
+    detail: undefined,
+    mono: false,
+    tone: 'neutral',
+    selected: false,
+    size: 'md',
+    title: undefined
+  }
 )
 
 defineOptions({ inheritAttrs: false })
@@ -26,7 +35,7 @@ defineOptions({ inheritAttrs: false })
      nested in it and its clicks do not reach the pad. -->
 <template>
   <div class="app-pad" :class="[`size-${size}`, { selected, 'has-corner': $slots.corner }]">
-    <button type="button" class="pad-main" v-bind="$attrs">
+    <button type="button" class="pad-main" v-bind="$attrs" :data-tip="title">
       <span v-if="$slots.icon" class="pad-icon"><slot name="icon" /></span>
       <span class="pad-text">
         <span class="pad-label">{{ label }}</span>

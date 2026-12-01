@@ -63,7 +63,7 @@ function select(key: string): void {
     :disabled="disabled"
     aria-haspopup="menu"
     :aria-expanded="!!menu"
-    :title="label"
+    :data-tip="label"
     :aria-label="label"
     @click="toggle"
   >
