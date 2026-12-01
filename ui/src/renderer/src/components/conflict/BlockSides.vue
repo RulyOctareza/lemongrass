@@ -124,7 +124,7 @@ const decided = computed(() => panes.value.some((p) => p.mark === 'taken' || p.m
         :class="{ selected: pane.mark === 'taken' }"
       >
         <header class="box-head">
-          <span class="box-title" :title="pane.title">
+          <span v-tip="pane.title" class="box-title">
             <span class="from-word">From</span> <span class="from-ref">{{ pane.title }}</span>
           </span>
         </header>
@@ -145,9 +145,9 @@ const decided = computed(() => panes.value.some((p) => p.mark === 'taken' || p.m
       <span
         v-for="pane in panes"
         :key="pane.key"
+        v-tip="arrowTitle[pane.mark]"
         class="arrow"
         :class="pane.mark"
-        :title="arrowTitle[pane.mark]"
       >
         <ConflictIcon
           v-if="pane.mark === 'taken' || pane.mark === 'rejected'"

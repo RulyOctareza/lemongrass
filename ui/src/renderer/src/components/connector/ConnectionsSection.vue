@@ -571,9 +571,9 @@ watch(
             via {{ sshHostByConnection[name] }}
           </span>
           <span
+            v-tip="rowStatusMessage[name] || ''"
             class="status-capsule"
             :class="'status-' + (rowStatus[name] ?? 'idle')"
-            :title="rowStatusMessage[name] || ''"
           >
             {{ capsuleLabel(rowStatus[name]) }}
           </span>

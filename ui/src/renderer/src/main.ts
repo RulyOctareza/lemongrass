@@ -13,6 +13,7 @@ import './style.css'
 import './settings.css'
 
 import { createApp } from 'vue'
+import { vTip } from '@sankasten'
 import App from './App.vue'
 import { applyInitialTheme, loadAppearance } from './appearance'
 import { installSelectAll } from './selectAll'
@@ -22,4 +23,5 @@ applyInitialTheme()
 installSelectAll()
 startTabStates()
 void loadAppearance()
-createApp(App).mount('#app')
+// v-tip is global, since plain elements across every screen carry a tooltip.
+createApp(App).directive('tip', vTip).mount('#app')

@@ -217,7 +217,7 @@ function openChapter(path: string): void {
               @click="openChapter(chapter.path)"
             >
               <span class="chapter-title">{{ chapter.title }}</span>
-              <span v-if="chapter.updated" class="chapter-date" title="Last updated">{{
+              <span v-if="chapter.updated" v-tip="'Last updated'" class="chapter-date">{{
                 formatDate(chapter.updated)
               }}</span>
             </button>

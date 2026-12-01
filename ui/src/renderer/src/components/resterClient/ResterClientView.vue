@@ -675,8 +675,8 @@ function onUrlKeydown(event: KeyboardEvent): void {
         />
       </nav>
       <div
+        v-tip="'Drag to resize. Double-click to reset.'"
         class="sidebar-gutter"
-        title="Drag to resize. Double-click to reset."
         @pointerdown="onSidebarDown"
         @pointermove="onSidebarMove"
         @pointerup="onSidebarUp"
@@ -784,8 +784,8 @@ function onUrlKeydown(event: KeyboardEvent): void {
           />
           <div
             v-if="!collapsed"
+            v-tip="'Drag to resize. Double-click to split evenly.'"
             class="gutter"
-            title="Drag to resize. Double-click to split evenly."
             @pointerdown="onGutterDown"
             @pointermove="onGutterMove"
             @pointerup="onGutterUp"

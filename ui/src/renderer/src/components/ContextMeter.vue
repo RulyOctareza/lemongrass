@@ -25,7 +25,7 @@ const title = computed(() =>
 </script>
 
 <template>
-  <span class="context-meter" :class="`context-meter-${contextLevel(percent)}`" :title="title">
+  <span v-tip="title" class="context-meter" :class="`context-meter-${contextLevel(percent)}`">
     <span class="context-meter-track">
       <span class="context-meter-fill" :style="{ width: `${Math.min(100, percent)}%` }" />
     </span>

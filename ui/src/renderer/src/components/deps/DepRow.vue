@@ -100,7 +100,7 @@ function install(): void {
         {{ installing ? 'Working' : `${actionLabel(dep.offer)} ${dep.offer.package}` }}
       </AppButton>
     </div>
-    <p v-if="meta" class="settings-row-meta dep-meta" :title="meta">{{ meta }}</p>
+    <p v-if="meta" v-tip="meta" class="settings-row-meta dep-meta">{{ meta }}</p>
     <p v-if="dep.features.length" class="dep-text">{{ featuresText(dep.features) }}</p>
     <p v-if="dep.message" class="dep-text dep-message">{{ dep.message }}</p>
     <p v-if="blocked && weight" class="dep-text">{{ blocked }}</p>

@@ -207,7 +207,7 @@ watch(ownAnswer, (text) => {
 <template>
   <section class="workspace">
     <header class="head">
-      <span class="file" :title="card.path">{{ card.path }}</span>
+      <span v-tip="card.path" class="file">{{ card.path }}</span>
       <span class="blocks">{{ blocksLabel }}</span>
       <span v-if="fromAgent" class="from-label">
         <span class="from-word">From</span> <span class="from-who">Agent</span>

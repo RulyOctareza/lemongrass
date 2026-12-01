@@ -326,10 +326,10 @@ onBeforeUnmount(removeListeners)
 <template>
   <button
     ref="triggerRef"
+    v-tip="'Branches'"
     type="button"
     class="branch-trigger sk-field-trigger sk-field-trigger--sm"
     :disabled="state.busy !== null"
-    title="Branches"
     :aria-expanded="open"
     aria-haspopup="listbox"
     @click="toggle"

@@ -378,9 +378,9 @@ onBeforeUnmount(() => {
               @contextmenu="openActionsAt(project, $event)"
             >
               <button
+                v-tip="project.path"
                 type="button"
                 class="project-pick"
-                :title="project.path"
                 @click="pick(project.id)"
               >
                 <span class="active-dot" aria-hidden="true" />

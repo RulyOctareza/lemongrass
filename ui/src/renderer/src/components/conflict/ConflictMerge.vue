@@ -799,7 +799,7 @@ onBeforeUnmount(() => {
           <ConflictIcon name="next" />
         </AppIconButton>
       </div>
-      <span v-if="statusText" class="status" :title="statusTitle">{{ statusText }}</span>
+      <span v-if="statusText" v-tip="statusTitle" class="status">{{ statusText }}</span>
       <span class="spacer" />
       <AppIconButton
         size="sm"
@@ -827,7 +827,7 @@ onBeforeUnmount(() => {
     <p v-if="error" class="merge-error">{{ error }}</p>
     <div ref="panesEl" class="panes">
       <section class="pane" :style="{ flexGrow: sizes[0] }">
-        <header class="pane-head" :title="file.leftRef">
+        <header v-tip="file.leftRef" class="pane-head">
           <span class="side ref">{{ file.leftRef }}</span>
         </header>
         <div ref="leftHost" class="pane-body sk-selectable" />
@@ -842,7 +842,7 @@ onBeforeUnmount(() => {
       </section>
       <div class="gutter" @pointerdown="startResize(1, $event)" />
       <section class="pane" :style="{ flexGrow: sizes[2] }">
-        <header class="pane-head" :title="file.rightRef">
+        <header v-tip="file.rightRef" class="pane-head">
           <span class="side ref">{{ file.rightRef }}</span>
         </header>
         <div ref="rightHost" class="pane-body sk-selectable" />

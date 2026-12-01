@@ -165,11 +165,11 @@ watch(
               >
                 <span class="env-name" :style="environmentHueStyle(index)">{{ env.Name }}</span>
                 <span class="rester-card-env-domains">
-                  <span v-if="env.BaseURL" :title="env.BaseURL">
+                  <span v-if="env.BaseURL" v-tip="env.BaseURL">
                     <span class="rester-card-env-kind">API</span>
                     {{ previewAddress(env.BaseURL) }}
                   </span>
-                  <span v-if="env.Origin" :title="env.Origin">
+                  <span v-if="env.Origin" v-tip="env.Origin">
                     <span class="rester-card-env-kind">Web</span>
                     {{ previewAddress(env.Origin) }}
                   </span>

@@ -44,25 +44,25 @@ function groupActivity(
       <button
         v-for="group in groups"
         :key="group.id"
+        v-tip="group.name"
         class="wg-row"
         :class="{ shown: focusedId === group.id }"
-        :title="group.name"
         @click="openWorkgroup(project, group.id)"
       >
         <span class="wg-row-name">{{ group.name }}</span>
         <span
           v-if="groupActivity(group)"
-          class="wg-activity"
-          :title="
+          v-tip="
             groupActivity(group)!.state === 'waiting'
               ? `${groupActivity(group)!.count} waiting for you`
               : `${groupActivity(group)!.count} working`
           "
+          class="wg-activity"
         >
           <AppActivity :state="groupActivity(group)!.state" :size="11" />
           {{ groupActivity(group)!.count }}
         </span>
-        <span v-if="orphaned(group)" class="wg-orphaned" title="The leader's tab is not open">
+        <span v-if="orphaned(group)" v-tip="'The leader\'s tab is not open'" class="wg-orphaned">
           Orphaned
         </span>
       </button>

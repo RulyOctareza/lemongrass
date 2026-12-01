@@ -63,7 +63,7 @@ function finishRename(): void {
         @keydown.escape="renamingId = null"
         @blur="finishRename"
       />
-      <span v-else class="name" :title="`${title(request)} (double-click to rename)`">
+      <span v-else v-tip="`${title(request)} (double-click to rename)`" class="name">
         {{ title(request) }}
       </span>
       <span class="remove" @click.stop>

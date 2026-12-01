@@ -614,7 +614,7 @@ function rowKey(row: Row): string {
     @keydown="onKeydown"
   >
     <div class="explorer-head">
-      <span class="head-label" :title="project.path">{{ projectName }}</span>
+      <span v-tip="project.path" class="head-label">{{ projectName }}</span>
       <AppIconButton
         size="sm"
         tone="accent"
@@ -721,6 +721,7 @@ function rowKey(row: Row): string {
           <TreeRow
             v-else
             :ref="(el) => bindRow(row.entry.path, el)"
+            v-tip="row.entry.symlink ? `${row.entry.name} (link)` : undefined"
             :depth="row.depth"
             :name="row.entry.name"
             :icon="iconOf(row.entry)"
@@ -731,7 +732,6 @@ function rowKey(row: Row): string {
             :muted="row.entry.ignored || isCut(row.entry.path)"
             :drop-target="row.entry.type === 'dir' && dropDir === row.entry.path"
             :density="view.density"
-            :title="row.entry.symlink ? `${row.entry.name} (link)` : undefined"
             draggable="true"
             @click="activate(row.entry)"
             @contextmenu.prevent.stop="openMenu($event, row.entry)"
@@ -750,9 +750,9 @@ function rowKey(row: Row): string {
             }}</span>
             <span
               v-if="view.columns.git"
+              v-tip="gitMark(row.entry.path)?.title"
               class="col git"
               :style="{ color: gitMark(row.entry.path)?.color }"
-              :title="gitMark(row.entry.path)?.title"
               >{{ gitMark(row.entry.path)?.letter ?? '' }}</span
             >
           </TreeRow>

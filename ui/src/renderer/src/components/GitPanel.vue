@@ -273,9 +273,9 @@ const pushTitle = computed(() => {
                   @click="toggleFile(project.id, file.path)"
                 />
                 <button
+                  v-tip="fileTitle(file)"
                   class="file-row"
                   :class="[file.group, { active: file.path === selectedPath }]"
-                  :title="fileTitle(file)"
                   @click="openFile(file)"
                 >
                   <span class="file-name">{{ fileName(file) }}</span>

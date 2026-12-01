@@ -39,7 +39,7 @@ function label(type: FieldType): string {
   <div class="kv-list">
     <div v-for="(field, i) in fields" :key="i" class="kv-row">
       <AppInput v-model="field.key" type="text" placeholder="field name" />
-      <div class="kv-type" title="Type sent in the login body">
+      <div v-tip="'Type sent in the login body'" class="kv-type">
         <AppSwitcher
           :items="typeItems"
           :active-id="field.type"

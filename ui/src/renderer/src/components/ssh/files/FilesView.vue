@@ -49,10 +49,10 @@ function onMenu(event: MouseEvent, entry: SSHFileEntry | null): void {
       <div
         v-for="entry in entries"
         :key="entry.name"
+        v-tip="entry.link ? `${entry.name} (link)` : entry.name"
         class="tile"
         :class="{ selected: selected === entry.name }"
         role="listitem"
-        :title="entry.link ? `${entry.name} (link)` : entry.name"
         draggable="true"
         @dragstart="emit('drag', $event, entry)"
         @click="emit('select', entry.name)"

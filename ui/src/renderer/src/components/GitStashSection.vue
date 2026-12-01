@@ -103,7 +103,7 @@ async function save(): Promise<void> {
       <AppEmptyState v-if="stashes.length === 0" size="sm" title="No stashes" />
       <ul v-else class="stash-list">
         <li v-for="stash in stashes" :key="stash.ref" class="stash-card">
-          <button class="stash-row" :title="stash.message" @click="viewing = stash">
+          <button v-tip="stash.message" class="stash-row" @click="viewing = stash">
             <AppChip v-if="stash.branch" tone="accent" class="stash-branch">{{
               stash.branch
             }}</AppChip>

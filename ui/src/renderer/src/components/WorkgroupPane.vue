@@ -219,12 +219,12 @@ onBeforeUnmount(() => clearInterval(timer))
             <button
               v-for="name in GROUP_COLORS"
               :key="name"
+              v-tip="name"
               class="swatch"
               :class="{ selected: name === color }"
               :style="{ background: groupColorVar(name) }"
               role="radio"
               :aria-checked="name === color"
-              :title="name"
               @click="setGroupColor(project.id, groupId, name)"
             />
           </div>
@@ -241,9 +241,9 @@ onBeforeUnmount(() => clearInterval(timer))
       <ul class="members">
         <li v-for="member in group.members" :key="member.tabId">
           <button
+            v-tip="online(member) ? 'Focus this tab' : 'Reopen this tab and resume its session'"
             class="member-row"
             :disabled="!live"
-            :title="online(member) ? 'Focus this tab' : 'Reopen this tab and resume its session'"
             @click="onMember(member)"
           >
             <span class="member-role" :class="member.role">{{ ROLE_LABELS[member.role] }}</span>

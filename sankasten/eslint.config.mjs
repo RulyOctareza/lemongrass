@@ -29,5 +29,29 @@ export default defineConfig(
       'vue/block-lang': ['error', { script: { lang: 'ts' } }]
     }
   },
+  {
+    // A tooltip is drawn by AppTooltipHost from data-tip; a native title shows the browser's own
+    // box instead. Plain HTML tags are the lowercase names without a hyphen; a component's own
+    // title prop stays allowed.
+    files: ['**/*.vue'],
+    rules: {
+      'vue/no-restricted-static-attribute': [
+        'error',
+        {
+          key: 'title',
+          element: '/^[a-z][a-z0-9]*$/',
+          message: 'Bind data-tip, or take a title prop, instead of a native title.'
+        }
+      ],
+      'vue/no-restricted-v-bind': [
+        'error',
+        {
+          argument: 'title',
+          element: '/^[a-z][a-z0-9]*$/',
+          message: 'Bind data-tip, or take a title prop, instead of a native title.'
+        }
+      ]
+    }
+  },
   eslintConfigPrettier
 )

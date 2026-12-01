@@ -49,7 +49,7 @@ watch(
   <div class="diff-viewer">
     <div class="diff-header">
       <span v-if="file" class="diff-kind" :class="file.group">{{ file.kind }}</span>
-      <span class="diff-path" :title="path">{{ path }}</span>
+      <span v-tip="path" class="diff-path">{{ path }}</span>
       <span v-if="file?.origPath" class="diff-orig">from {{ file.origPath }}</span>
       <span v-if="diff?.status === 'ok'" class="diff-stats">
         <span class="stat-add">+{{ diff.added }}</span>

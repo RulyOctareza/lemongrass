@@ -333,8 +333,8 @@ async function decline(): Promise<void> {
       <div v-if="showRun" class="run-status">
         <AppProgressLine class="run-line" label="The command is running" />
         <span
+          v-tip="result?.started_at ? `Started at ${clock(result.started_at)}` : undefined"
           class="run-clock"
-          :title="result?.started_at ? `Started at ${clock(result.started_at)}` : undefined"
         >
           <template v-if="elapsed === null">Starting...</template>
           <template v-else

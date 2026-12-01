@@ -162,9 +162,9 @@ async function turnOff(): Promise<void> {
         >
           <div class="step-head">
             <span
+              v-tip="'Drag to reorder'"
               class="drag-handle"
               draggable="true"
-              title="Drag to reorder"
               aria-label="Drag to reorder"
               @dragstart="onHandleDragStart($event, index)"
               @dragend="endDrag"

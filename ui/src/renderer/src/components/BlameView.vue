@@ -44,7 +44,7 @@ function startsRun(index: number): boolean {
       class="blame-row"
       :class="{ run: startsRun(index) }"
     >
-      <span class="blame-hash" :title="`${line.hash}\n${formatDate(line.time)}`">{{
+      <span v-tip="`${line.hash}\n${formatDate(line.time)}`" class="blame-hash">{{
         startsRun(index) ? line.hash.slice(0, 7) : ''
       }}</span>
       <span class="blame-author">{{ startsRun(index) ? line.author : '' }}</span>

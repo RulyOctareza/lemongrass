@@ -91,15 +91,20 @@ onBeforeUnmount(() => {
       role="group"
       aria-label="Window controls"
     >
-      <button class="light light-close" title="Close" aria-label="Close" @click="controls.close()">
+      <button
+        v-tip="'Close'"
+        class="light light-close"
+        aria-label="Close"
+        @click="controls.close()"
+      >
         <svg width="8" height="8" viewBox="0 0 8 8">
           <line x1="1.5" y1="1.5" x2="6.5" y2="6.5" />
           <line x1="6.5" y1="1.5" x2="1.5" y2="6.5" />
         </svg>
       </button>
       <button
+        v-tip="'Minimize'"
         class="light light-minimize"
-        title="Minimize"
         aria-label="Minimize"
         @click="controls.minimize()"
       >
@@ -108,8 +113,8 @@ onBeforeUnmount(() => {
         </svg>
       </button>
       <button
+        v-tip="isMaximized ? 'Restore' : 'Maximize'"
         class="light light-maximize"
-        :title="isMaximized ? 'Restore' : 'Maximize'"
         :aria-label="isMaximized ? 'Restore' : 'Maximize'"
         @click="controls.toggleMaximize()"
       >

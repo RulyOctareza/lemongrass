@@ -58,7 +58,7 @@ const heading = computed(() => {
 <template>
   <p v-if="!forecast" class="forecast-note">Checking for conflicts...</p>
   <p v-else-if="forecast.status === 'clean'" class="forecast-note">No conflicts expected.</p>
-  <p v-else-if="forecast.status === 'unavailable'" class="forecast-note" :title="forecast.error">
+  <p v-else-if="forecast.status === 'unavailable'" v-tip="forecast.error" class="forecast-note">
     Could not check for conflicts.
   </p>
   <div v-else-if="forecast.status === 'needsDependency'" class="forecast-dependency">
@@ -69,7 +69,7 @@ const heading = computed(() => {
   </div>
   <AppBanner v-else-if="conflict" tone="warning" :title="heading">
     <ul class="forecast-paths">
-      <li v-for="path in conflict.paths" :key="path" :title="path">
+      <li v-for="path in conflict.paths" :key="path" v-tip="path">
         <span class="file-name">{{ fileName(path) }}</span>
         <span class="file-dir">{{ fileDir(path) }}</span>
       </li>

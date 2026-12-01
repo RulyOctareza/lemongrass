@@ -684,13 +684,13 @@ onBeforeUnmount(() => {
         <div
           v-for="tab in leaf.tabs"
           :key="tab.id"
+          v-tip="tabKindOf(tab).title(tab, tabContext(tab))"
           class="tab"
           :class="{
             active: tab.id === leaf.activeTabId,
             glow: tabGlow.tabId === tab.id && tab.id !== leaf.activeTabId
           }"
           :data-tab-id="tab.id"
-          :title="tabKindOf(tab).title(tab, tabContext(tab))"
           draggable="true"
           @click="activateTab(project, leaf.id, tab.id)"
           @contextmenu.prevent="openMenu($event, tab.id)"
@@ -902,14 +902,14 @@ onBeforeUnmount(() => {
       v-if="shellGroup || shellWorking || shellAccount || shellUsage || shellContext || shellTurns"
       class="group-strip"
     >
-      <span v-if="shellAccount" class="strip-item" :title="`Account: ${shellAccount}`">
+      <span v-if="shellAccount" v-tip="`Account: ${shellAccount}`" class="strip-item">
         <StripIcon name="account" />
         {{ shellAccount }}
       </span>
       <span
         v-if="shellGroup"
+        v-tip="`Workgroup: ${shellGroup.groupName}${shellGroup.leader ? ', leader' : ''}`"
         class="strip-item"
-        :title="`Workgroup: ${shellGroup.groupName}${shellGroup.leader ? ', leader' : ''}`"
       >
         <StripIcon name="workgroup" />
         <span class="strip-group" :style="{ '--group-color': shellGroup.color }">
@@ -919,7 +919,7 @@ onBeforeUnmount(() => {
           {{ shellGroup.groupName }}
         </span>
       </span>
-      <span v-if="shellWorking" class="strip-item" :title="`Working on ${shellWorking.name}`">
+      <span v-if="shellWorking" v-tip="`Working on ${shellWorking.name}`" class="strip-item">
         Working on
         <AppCapsule
           class="strip-capsule"
@@ -927,7 +927,7 @@ onBeforeUnmount(() => {
           :hue="projectHue(shellWorking)"
         />
       </span>
-      <span v-if="shellUsage" class="strip-item" :title="shellUsage.title">
+      <span v-if="shellUsage" v-tip="shellUsage.title" class="strip-item">
         <StripIcon name="usage" />
         <UsageMeters
           :windows="shellUsage.windows"

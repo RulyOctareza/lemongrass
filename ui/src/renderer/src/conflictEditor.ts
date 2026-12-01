@@ -126,7 +126,7 @@ const CROSS = 'M3.5 3.5l7 7M10.5 3.5l-7 7'
 function iconButton(className: string, path: string, label: string, action: string): HTMLElement {
   const button = document.createElement('button')
   button.className = `cm-decide-button ${className}`
-  button.title = label
+  button.dataset.tip = label
   button.setAttribute('aria-label', label)
   button.dataset.decide = action
   // The viewBox crops the 14 unit icon grid to its drawn part, so the glyph fills most of the 16px
@@ -314,7 +314,7 @@ class ProposedLabelWidget extends WidgetType {
     label.type = 'button'
     label.className = 'cm-proposed-label'
     label.textContent = 'Proposed by agent'
-    label.title = 'Back to Decisions, at the agent\u2019s reasoning for this block'
+    label.dataset.tip = 'Back to Decisions, at the agent\u2019s reasoning for this block'
     label.addEventListener('mousedown', (event) => {
       event.preventDefault()
       view.state.facet(proposedAction)?.(this.index)

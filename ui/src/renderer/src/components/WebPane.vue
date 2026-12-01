@@ -167,8 +167,8 @@ onBeforeUnmount(() => {
 <template>
   <div class="web-pane">
     <div class="web-bar">
-      <span class="web-url" :title="shown?.url">{{ shown?.url || 'No page open' }}</span>
-      <span v-if="shown?.title" class="web-title" :title="shown.title">{{ shown.title }}</span>
+      <span v-tip="shown?.url" class="web-url">{{ shown?.url || 'No page open' }}</span>
+      <span v-if="shown?.title" v-tip="shown.title" class="web-title">{{ shown.title }}</span>
       <span v-if="shown?.user" class="web-user">as {{ shown.user }}</span>
       <span class="web-watch">Watch only</span>
     </div>

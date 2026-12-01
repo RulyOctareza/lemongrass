@@ -93,14 +93,14 @@ watch(selected, loadDiff)
       <ul class="rev-files">
         <li v-for="file in files.files" :key="file.path">
           <button
+            v-tip="file.origPath ? `${file.origPath} to ${file.path}` : file.path"
             class="rev-file"
             :class="[groupOf(file), { active: file.path === selected }]"
-            :title="file.origPath ? `${file.origPath} to ${file.path}` : file.path"
             @click="selected = file.path"
           >
             <span class="rev-name">{{ fileName(file.path) }}</span>
             <span class="rev-dir">{{ fileDir(file.path) }}</span>
-            <span class="rev-mark" :title="GIT_MARKS[groupOf(file)].title">{{
+            <span v-tip="GIT_MARKS[groupOf(file)].title" class="rev-mark">{{
               GIT_MARKS[groupOf(file)].letter
             }}</span>
           </button>

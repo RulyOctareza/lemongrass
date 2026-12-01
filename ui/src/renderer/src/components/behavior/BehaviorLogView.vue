@@ -193,7 +193,7 @@ function cacheRate(read: number, input: number): string {
             <tr v-for="s in sessions" :key="s.session">
               <td>
                 {{ vendorName(s.vendor) }}
-                <span class="session-id" :title="s.session">{{ s.session.slice(0, 8) }}</span>
+                <span v-tip="s.session" class="session-id">{{ s.session.slice(0, 8) }}</span>
               </td>
               <td>{{ formatWhen(s.end) }}</td>
               <td class="num">{{ s.turns }}</td>

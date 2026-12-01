@@ -294,12 +294,12 @@ onUnmounted(() => {
 
           <span
             v-if="shortIdByChannel[channel.ID]"
-            class="channel-code"
-            :title="
+            v-tip="
               copiedChannelId === channel.ID
                 ? 'Copied.'
                 : 'Click to copy. Paste it into the agent to use this channel.'
             "
+            class="channel-code"
             @click="copyShortId(channel.ID)"
             >{{ shortIdByChannel[channel.ID] }}</span
           >

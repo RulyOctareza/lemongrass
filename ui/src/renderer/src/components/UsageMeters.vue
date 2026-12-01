@@ -24,7 +24,7 @@ const title = computed(() => {
 </script>
 
 <template>
-  <span class="usage-meters" :title="title">
+  <span v-tip="title" class="usage-meters">
     <template v-if="windows && windows.length > 0">
       <span
         v-for="w in windows"

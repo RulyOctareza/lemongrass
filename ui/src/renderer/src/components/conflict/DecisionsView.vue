@@ -334,7 +334,7 @@ const sendTitle = computed(() =>
             Nothing needs you. Switch to All to see every block.
           </p>
           <section v-for="group in groups" :key="group.path" class="group">
-            <h3 class="group-name" :title="group.path">
+            <h3 v-tip="group.path" class="group-name">
               <span class="group-file">{{ group.name }}</span>
               <span v-if="group.dir" class="group-dir">{{ group.dir }}</span>
             </h3>
@@ -359,9 +359,9 @@ const sendTitle = computed(() =>
             <button
               v-for="file in noBlocks"
               :key="`n-${file.path}`"
+              v-tip="`${file.path}: binary, or deleted on one side. Pick a side in Manual.`"
               type="button"
               class="other"
-              :title="`${file.path}: binary, or deleted on one side. Pick a side in Manual.`"
               @click="emit('manual', file.path)"
             >
               <span class="group-file">{{ fileName(file.path) }}</span>
@@ -370,9 +370,11 @@ const sendTitle = computed(() =>
             <button
               v-for="file in outside"
               :key="`o-${file.path}`"
+              v-tip="
+                `${file.path}: ${file.editsOutside} line(s) changed outside the blocks. Send stages them with the file.`
+              "
               type="button"
               class="other"
-              :title="`${file.path}: ${file.editsOutside} line(s) changed outside the blocks. Send stages them with the file.`"
               @click="emit('manual', file.path)"
             >
               <span class="group-file">{{ fileName(file.path) }}</span>
@@ -386,10 +388,10 @@ const sendTitle = computed(() =>
       </aside>
 
       <div
+        v-tip="'Drag to resize the list'"
         class="resize"
         role="separator"
         aria-orientation="vertical"
-        title="Drag to resize the list"
         @pointerdown="startResize"
       />
       <DecisionWorkspace

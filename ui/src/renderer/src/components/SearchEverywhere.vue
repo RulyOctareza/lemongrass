@@ -248,10 +248,10 @@ onBeforeUnmount(() => {
           <div
             v-for="(row, index) in rows"
             :key="row.kind === 'text' ? `t:${row.path}:${row.line}` : `f:${row.path}`"
+            v-tip="rowTitle(row)"
             class="row"
             :class="[row.kind, { selected: index === cursor }]"
             :data-row="index"
-            :title="rowTitle(row)"
             @mousemove="cursor = index"
             @click="activate(row, false)"
           >

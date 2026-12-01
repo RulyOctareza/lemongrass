@@ -500,7 +500,7 @@ function copy(key: string, text: string): void {
             <span v-if="status?.daemonDown" class="settings-row-meta">
               The node daemon is not running. Restart the app to start it.
             </span>
-            <span v-else-if="status?.running" class="settings-row-meta" :title="nodeURL">
+            <span v-else-if="status?.running" v-tip="nodeURL" class="settings-row-meta">
               {{ nodeURL }}, until {{ when(status.until) }}
             </span>
             <span v-else class="settings-row-meta">Nobody outside this machine can reach it.</span>

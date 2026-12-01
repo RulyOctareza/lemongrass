@@ -262,8 +262,8 @@ async function finish(action: 'continue' | 'abort'): Promise<void> {
       <ul v-if="drawerOpen" class="conflict-files">
         <li v-for="file in conflicted" :key="file.path">
           <button
+            v-tip="blocksTitle(file)"
             class="conflict-file"
-            :title="blocksTitle(file)"
             @click="openConflict(project, file.path)"
           >
             <span class="file-name">{{ fileName(file) }}</span>

@@ -29,7 +29,7 @@ async function choose(): Promise<void> {
       path ? 'Change' : 'Choose file'
     }}</AppButton>
     <template v-if="path">
-      <span class="file-name" :title="path">{{ name }}</span>
+      <span v-tip="path" class="file-name">{{ name }}</span>
       <span v-if="size" class="file-size">{{ formatSize(size) }}</span>
     </template>
     <span v-else class="file-none">No file chosen</span>

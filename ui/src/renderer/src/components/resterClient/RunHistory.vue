@@ -36,9 +36,9 @@ function statusOf(run: ResterClientRunSummary): { text: string; className: strin
     <div
       v-for="run in runs"
       :key="run.id"
+      v-tip="new Date(run.at).toLocaleString()"
       class="run"
       :class="{ active: run.id === selectedRunId }"
-      :title="new Date(run.at).toLocaleString()"
       @click="emit('pick', run)"
     >
       <div class="run-line">

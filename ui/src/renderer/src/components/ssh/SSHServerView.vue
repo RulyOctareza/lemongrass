@@ -90,8 +90,8 @@ onMounted(async () => {
       Files
       <span
         v-if="minimized && unsaved"
+        v-tip="'A minimized file has unsaved changes'"
         class="files-unsaved"
-        title="A minimized file has unsaved changes"
       />
     </AppButton>
   </div>

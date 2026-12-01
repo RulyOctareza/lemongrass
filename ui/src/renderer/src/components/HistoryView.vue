@@ -311,29 +311,29 @@ function laneX(lane: number): number {
             <span
               v-for="label in commit.refs.slice(0, MAX_REFS)"
               :key="`${label.kind}-${label.name}`"
+              v-tip="label.name"
               class="commit-ref"
               :class="label.kind"
-              :title="label.name"
               >{{ label.name }}</span
             >
             <span
               v-if="commit.refs.length > MAX_REFS"
+              v-tip="commit.refs.map((label) => label.name).join('\n')"
               class="commit-ref more"
-              :title="commit.refs.map((label) => label.name).join('\n')"
               >+{{ commit.refs.length - MAX_REFS }}</span
             >
-            <span class="commit-subject" :title="commit.subject">{{ commit.subject }}</span>
+            <span v-tip="commit.subject" class="commit-subject">{{ commit.subject }}</span>
           </span>
           <span
+            v-tip="commit.unpushed ? 'Not pushed' : 'Pushed'"
             class="commit-pushed"
             :class="{ local: commit.unpushed }"
-            :title="commit.unpushed ? 'Not pushed' : 'Pushed'"
           >
             <GitIcon :name="commit.unpushed ? 'unpushed' : 'pushed'" />
           </span>
-          <span class="commit-author" :title="commit.author">{{ commit.author }}</span>
+          <span v-tip="commit.author" class="commit-author">{{ commit.author }}</span>
           <span class="commit-hash">{{ commit.hash.slice(0, 7) }}</span>
-          <span class="commit-age" :title="formatDate(commit.time)">{{
+          <span v-tip="formatDate(commit.time)" class="commit-age">{{
             formatAge(commit.time)
           }}</span>
         </button>

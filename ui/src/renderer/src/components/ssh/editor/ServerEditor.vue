@@ -55,7 +55,7 @@ function read(): void {
 
     <template v-if="file">
       <div class="file-bar">
-        <span class="file-path" :title="file.path">{{ file.path }}</span>
+        <span v-tip="file.path" class="file-path">{{ file.path }}</span>
         <AppButton
           variant="primary"
           size="sm"

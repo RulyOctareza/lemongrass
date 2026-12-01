@@ -20,7 +20,7 @@ const title = computed(() => {
 </script>
 
 <template>
-  <span v-if="ahead > 0 || behind > 0" class="git-counts" :title="title">
+  <span v-if="ahead > 0 || behind > 0" v-tip="title" class="git-counts">
     <span v-if="ahead > 0" class="git-count ahead">
       <svg
         width="9"

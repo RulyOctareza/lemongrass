@@ -78,7 +78,7 @@ async function pick(choice: GitConflictChoice): Promise<void> {
     <div class="cards">
       <section v-for="entry in sides" :key="entry.side" class="card">
         <header class="card-head">
-          <span class="side ref" :title="entry.ref">{{ entry.ref }}</span>
+          <span v-tip="entry.ref" class="side ref">{{ entry.ref }}</span>
           <span class="state">{{ entry.state }}</span>
         </header>
         <pre v-if="entry.preview !== null" class="preview">{{ entry.preview }}</pre>
@@ -88,7 +88,7 @@ async function pick(choice: GitConflictChoice): Promise<void> {
           :disabled="busy"
           @click="pick(entry.choice)"
         >
-          <span v-if="entry.keep" class="keep" :title="entry.ref">
+          <span v-if="entry.keep" v-tip="entry.ref" class="keep">
             Keep <span class="branch">{{ entry.ref }}</span>
           </span>
           <template v-else>Delete the file</template>

@@ -21,12 +21,12 @@ const title = computed(() => (props.entry.link ? `${props.entry.name} (link)` : 
 </script>
 
 <template>
-  <div class="file-row" :class="{ selected, dir: entry.dir }" :title="title">
+  <div v-tip="title" class="file-row" :class="{ selected, dir: entry.dir }">
     <TabIcon class="icon" :shapes="icon.shapes" :style="{ color: icon.color }" />
     <span class="name" :class="{ link: entry.link }">{{ entry.name }}</span>
     <template v-if="detailed">
       <span class="size">{{ entry.dir ? '' : formatSize(entry.size) }}</span>
-      <span class="age" :title="modified">{{ formatAge(entry.mtime / 1000) }}</span>
+      <span v-tip="modified" class="age">{{ formatAge(entry.mtime / 1000) }}</span>
       <span class="mode">{{ entry.mode }}</span>
     </template>
   </div>
