@@ -126,8 +126,10 @@ func TestBehaviorTurnMarks(t *testing.T) {
 	recordBehavior("Stop", hookEvent{TabID: "t", SessionID: "s1", Vendor: "claude"}, "p", none)
 	recordBehavior("UserPromptSubmit", hookEvent{TabID: "t", SessionID: "s2", Vendor: "codex"}, "p", none)
 	recordBehavior("Interrupt", hookEvent{TabID: "t", SessionID: "s2", Vendor: "codex"}, "p", none)
-	recordBehavior("PreInvocation", hookEvent{TabID: "t", SessionID: "s3", Vendor: "agy"}, "p", none)
-	recordBehavior("PreInvocation", hookEvent{TabID: "t", SessionID: "s3", Vendor: "agy", Continuation: true}, "p", none)
+	// The keeper registers agy's PreInvocation as UserPromptSubmit, and it fires before every model call of a prompt.
+	recordBehavior("UserPromptSubmit", hookEvent{TabID: "t", SessionID: "s3", Vendor: "agy"}, "p", none)
+	recordBehavior("UserPromptSubmit", hookEvent{TabID: "t", SessionID: "s3", Vendor: "agy", Continuation: true}, "p", none)
+	recordBehavior("UserPromptSubmit", hookEvent{TabID: "t", SessionID: "s3", Vendor: "agy", Continuation: true}, "p", none)
 	recordBehavior("Stop", hookEvent{TabID: "t", SessionID: "s3", Vendor: "agy"}, "p", none)
 	recordBehavior("PostToolUse", hookEvent{TabID: "t", SessionID: "s3", Vendor: "agy"}, "p", none)
 

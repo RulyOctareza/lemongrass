@@ -38,7 +38,9 @@ func recordBehavior(event string, payload hookEvent, projectID string, result ho
 	switch {
 	case event == "PreToolUse":
 		_ = behavior.RecordCall(home, behaviorCall(home, payload, projectID, result))
-	case event == "UserPromptSubmit", event == "PreInvocation" && payload.Vendor == "agy" && !payload.Continuation:
+	// The keeper registers Antigravity's PreInvocation, which fires before every model call, as UserPromptSubmit;
+	// only its first call of a prompt starts a turn.
+	case event == "UserPromptSubmit" && !(payload.Vendor == "agy" && payload.Continuation):
 		mark.Kind = behavior.KindPrompt
 		_ = behavior.RecordMark(home, mark)
 	case event == "Stop", event == "Interrupt":
