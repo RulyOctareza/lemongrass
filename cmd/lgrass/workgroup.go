@@ -131,15 +131,11 @@ func cmdWorkgroupAdd(args []string) {
 		fail(err)
 	}
 	labels := make([]string, len(current))
-	existingAgy := 0
 	for i, m := range current {
 		labels[i] = m.Label
-		if m.Role == session.RoleThinker && m.Vendor == "agy" {
-			existingAgy++
-		}
 	}
 
-	cfg, err := workgroup.LoadAddition(args[0], labels, existingAgy)
+	cfg, err := workgroup.LoadAddition(args[0], labels)
 	if err != nil {
 		fail(err)
 	}
