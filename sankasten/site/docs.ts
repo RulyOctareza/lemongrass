@@ -726,7 +726,38 @@ export const DOCS: Record<string, ComponentDoc> = {
         type: 'HTMLElement | null',
         doc: 'Set on mouseenter or focus, clear on mouseleave or blur.'
       },
-      { name: 'id', type: 'string', doc: 'Point the anchor’s aria-describedby at it.' }
+      { name: 'id', type: 'string', doc: 'Point the anchor’s aria-describedby at it.' },
+      {
+        name: 'interactive',
+        type: 'boolean',
+        default: 'false',
+        doc: 'For a card opened by a press on its anchor that holds a button: presses land on the card.'
+      }
+    ],
+    events: [
+      {
+        name: 'close',
+        type: '',
+        doc: 'Interactive only: a press outside the card and its anchor, or Escape. Clear anchor.'
+      }
+    ]
+  },
+  AppBalloon: {
+    name: 'AppBalloon',
+    summary:
+      'A short notice that pops up beside its anchor unasked, with a tail pointing at it, and stays until a press on it.',
+    props: [
+      {
+        name: 'anchor',
+        type: 'HTMLElement | null',
+        doc: 'Set to show the balloon, clear on dismiss. It hides while the anchor is hidden.'
+      },
+      { name: 'tone', type: "'warning' | 'danger'", default: "'warning'", doc: '' }
+    ],
+    events: [{ name: 'dismiss', type: '', doc: 'A press on the balloon. Clear anchor.' }],
+    notes: [
+      'A press never moves focus, so a terminal under it keeps its keyboard.',
+      'Keep it to one or two short sentences and leave the details to the element it points at.'
     ]
   },
   AppModal: {

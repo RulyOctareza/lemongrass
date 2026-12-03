@@ -13,8 +13,8 @@ interface ContextFigures {
 
 // With a compaction point, the meter warns as the session nears it, so the human can wrap up before the vendor's
 // summary replaces the conversation.
-const NEAR_COMPACTION = 85
-const AT_COMPACTION = 95
+const NEAR_COMPACTION = 75
+const AT_COMPACTION = 85
 
 // Without one, lemongrass manages compaction or none applies, and a long session is the risk: a model makes more
 // mistakes in a large context.

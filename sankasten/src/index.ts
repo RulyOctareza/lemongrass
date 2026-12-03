@@ -5,6 +5,7 @@
 // once at startup, so the global token and control rules load exactly once.
 export { default as AppActivity } from './components/AppActivity.vue'
 export { default as AppBadge } from './components/AppBadge.vue'
+export { default as AppBalloon } from './components/AppBalloon.vue'
 export { default as AppBanner } from './components/AppBanner.vue'
 export { default as AppButton } from './components/AppButton.vue'
 export { default as AppCapsule } from './components/AppCapsule.vue'

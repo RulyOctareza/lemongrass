@@ -2,10 +2,11 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
-import { AppButton, AppInfoPopover } from '@sankasten'
+import { computed, ref, useId, watch } from 'vue'
+import { AppBalloon, AppButton, AppInfoPopover } from '@sankasten'
 import { seenText, tokenCount } from '../usage'
 import { contextHeadsUp, contextLevel } from '../contextLevels'
+import { balloonDue, dismissBalloon } from '../contextBalloons'
 import { taskOfTab } from '../taskOwners'
 import type { ContextUsage } from '../../../preload/types'
 
@@ -60,30 +61,39 @@ async function wrapUp(): Promise<void> {
   if (outcome === 'typed') open.value = false
 }
 
-function onPointerDown(event: PointerEvent): void {
-  if (!anchorEl.value?.contains(event.target as Node)) open.value = false
+// A color change alone waits for the human to notice it, so each rise to orange and to red also pops a
+// balloon at the meter until the human dismisses it; the card behind the meter keeps the full advice.
+const BALLOON_TEXT: Record<string, string> = {
+  warn: 'Context is getting full. Click the meter for details.',
+  danger: 'Context is almost full. Click the meter to wrap up.'
 }
 
-function onKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape') open.value = false
+const balloonText = computed(() =>
+  !open.value && balloonDue(props.tabId, level.value) ? (BALLOON_TEXT[level.value] ?? null) : null
+)
+
+function dismiss(): void {
+  dismissBalloon(props.tabId, level.value)
 }
 
-function listen(on: boolean): void {
-  if (on) {
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('keydown', onKey, true)
-  } else {
-    document.removeEventListener('pointerdown', onPointerDown, true)
-    document.removeEventListener('keydown', onKey, true)
-    notice.value = ''
-  }
+function toggle(): void {
+  open.value = !open.value
+  if (open.value) dismiss()
 }
 
-watch(open, listen)
+watch(open, (value) => {
+  if (!value) notice.value = ''
+})
+watch(
+  level,
+  (value) => {
+    if (value === 'normal') dismissBalloon(props.tabId, value)
+  },
+  { immediate: true }
+)
 watch(headsUp, (value) => {
   if (!value) open.value = false
 })
-onBeforeUnmount(() => listen(false))
 </script>
 
 <template>
@@ -95,7 +105,7 @@ onBeforeUnmount(() => listen(false))
       :aria-expanded="open"
       :aria-describedby="open ? popoverId : undefined"
       class="context-meter-button"
-      @click="open = !open"
+      @click="toggle"
     >
       <span class="context-meter-track">
         <span class="context-meter-fill" :style="{ width: `${Math.min(100, percent)}%` }" />
@@ -113,7 +123,18 @@ onBeforeUnmount(() => listen(false))
       >
     </span>
   </span>
-  <AppInfoPopover :id="popoverId" :anchor="open && headsUp ? anchorEl : null">
+  <AppBalloon
+    :anchor="balloonText ? anchorEl : null"
+    :tone="level === 'danger' ? 'danger' : 'warning'"
+    @dismiss="dismiss"
+    >{{ balloonText }}</AppBalloon
+  >
+  <AppInfoPopover
+    :id="popoverId"
+    :anchor="open && headsUp ? anchorEl : null"
+    interactive
+    @close="open = false"
+  >
     <span class="context-headsup">
       <span class="context-headsup-text">{{ headsUp }}</span>
       <span v-if="notice" class="context-headsup-notice">{{ notice }}</span>

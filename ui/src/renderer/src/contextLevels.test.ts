@@ -15,16 +15,16 @@ test('without a compaction point the meter is orange from 50% and red from 60%',
   assert.equal(contextLevel({ used_tokens: 600_000, window_tokens: window }), 'danger')
 })
 
-test('with a compaction point the meter is orange from 85% of it and red from 95%', () => {
+test('with a compaction point the meter is orange from 75% of it and red from 85%', () => {
   const agy = { window_tokens: 1_048_576, compact_at: 512_000 }
-  assert.equal(contextLevel({ ...agy, used_tokens: 430_000 }), 'normal')
-  assert.equal(contextLevel({ ...agy, used_tokens: 435_200 }), 'warn')
-  assert.equal(contextLevel({ ...agy, used_tokens: 486_400 }), 'danger')
+  assert.equal(contextLevel({ ...agy, used_tokens: 380_000 }), 'normal')
+  assert.equal(contextLevel({ ...agy, used_tokens: 384_000 }), 'warn')
+  assert.equal(contextLevel({ ...agy, used_tokens: 435_200 }), 'danger')
 })
 
 test('a default Claude tab warns before its compaction at about 367K', () => {
   assert.equal(
-    contextLevel({ used_tokens: 320_000, window_tokens: window, compact_at: 367_000 }),
+    contextLevel({ used_tokens: 280_000, window_tokens: window, compact_at: 367_000 }),
     'warn'
   )
 })

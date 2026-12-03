@@ -4,14 +4,20 @@
 <script setup lang="ts">
 // The hint card shown while its anchor, an info icon or a capsule, is hovered or focused. It renders
 // in body, fixed under the anchor or above it when there is no room, so a modal never crops it.
-// The parent sets anchor on mouseenter or focus and clears it on mouseleave or blur.
+// The parent sets anchor on mouseenter or focus and clears it on mouseleave or blur. An interactive
+// card, opened by a press on its anchor, takes presses itself, since a card with a button lets them
+// through to whatever lies under it otherwise; it emits close on a press outside it and its anchor,
+// or on Escape, and the parent clears anchor.
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { placeFloat, placementStyle } from '../lib/floatPlace'
 
 const props = defineProps<{
   anchor: HTMLElement | null
   id: string
+  interactive?: boolean
 }>()
+
+const emit = defineEmits<{ close: [] }>()
 
 const cardRef = ref<HTMLElement | null>(null)
 const style = ref<Record<string, string>>({})
@@ -26,10 +32,28 @@ function place(): void {
   placed.value = true
 }
 
+function onPointerDown(event: PointerEvent): void {
+  const target = event.target as Node
+  if (cardRef.value?.contains(target) || props.anchor?.contains(target)) return
+  emit('close')
+}
+
+function onKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') emit('close')
+}
+
 function listen(on: boolean): void {
   const method = on ? 'addEventListener' : 'removeEventListener'
   window[method]('resize', place)
   document[method]('scroll', place, true)
+  if (!props.interactive) return
+  if (on) {
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('keydown', onKey, true)
+  } else {
+    document.removeEventListener('pointerdown', onPointerDown, true)
+    document.removeEventListener('keydown', onKey, true)
+  }
 }
 
 watch(
@@ -58,8 +82,8 @@ onBeforeUnmount(() => listen(false))
       :id="id"
       ref="cardRef"
       class="app-info-popover"
-      :class="{ placed }"
-      role="tooltip"
+      :class="{ placed, interactive }"
+      :role="interactive ? 'dialog' : 'tooltip'"
       :style="style"
     >
       <slot />
@@ -90,5 +114,9 @@ onBeforeUnmount(() => listen(false))
 
 .app-info-popover.placed {
   visibility: visible;
+}
+
+.app-info-popover.interactive {
+  pointer-events: auto;
 }
 </style>

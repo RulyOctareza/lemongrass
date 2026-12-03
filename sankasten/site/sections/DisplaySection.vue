@@ -6,6 +6,7 @@ import { ref } from 'vue'
 import {
   APP_ICONS,
   AppBadge,
+  AppBalloon,
   AppBanner,
   AppButton,
   AppChip,
@@ -42,6 +43,8 @@ const excluded = ref(false)
 const modal = ref(false)
 const actionsModal = ref(false)
 const anchor = ref<HTMLElement | null>(null)
+const balloonAnchor = ref<HTMLElement | null>(null)
+const cardAnchor = ref<HTMLElement | null>(null)
 
 const folder: IconShape[] = [{ tag: 'path', attrs: { d: 'M1.5 4h4l1.5 1.5h5.5v6h-11z' } }]
 </script>
@@ -265,6 +268,30 @@ const folder: IconShape[] = [{ tag: 'path', attrs: { d: 'M1.5 4h4l1.5 1.5h5.5v6h
 
     <DocBlock name="AppInfoPopover">
       <p class="out">Shown on the danger chip under AppChip: hover or focus it.</p>
+      <DemoRow label="interactive, opened by a press">
+        <AppButton @click="cardAnchor = cardAnchor ? null : ($event.currentTarget as HTMLElement)"
+          >Open the card</AppButton
+        >
+        <AppInfoPopover
+          id="interactive-card"
+          :anchor="cardAnchor"
+          interactive
+          @close="cardAnchor = null"
+        >
+          <AppButton size="sm" variant="primary" @click="cardAnchor = null">Done</AppButton>
+        </AppInfoPopover>
+      </DemoRow>
+    </DocBlock>
+
+    <DocBlock name="AppBalloon">
+      <DemoRow label="press the button, then the balloon">
+        <AppButton @click="balloonAnchor = $event.currentTarget as HTMLElement"
+          >Show a balloon</AppButton
+        >
+        <AppBalloon :anchor="balloonAnchor" @dismiss="balloonAnchor = null">
+          Context is getting full. Press the balloon to dismiss it.
+        </AppBalloon>
+      </DemoRow>
     </DocBlock>
 
     <DocBlock name="AppModal">

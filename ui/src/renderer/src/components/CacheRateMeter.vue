@@ -5,7 +5,7 @@
 // The share of each turn's input the vendor served from its prompt cache, read by lgrassd from the
 // session's own log. It is shown to teach how caching behaves and to compare vendors, so it reports
 // what happened and never predicts.
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { AppButton, AppInfoPopover } from '@sankasten'
 import { tokenCount } from '../usage'
 import type { TurnUsage } from '../../../preload/types'
@@ -49,27 +49,6 @@ const average = computed(() => {
   }
   return rate(read, input)
 })
-
-function onPointerDown(event: PointerEvent): void {
-  if (!anchorEl.value?.contains(event.target as Node)) open.value = false
-}
-
-function onKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape') open.value = false
-}
-
-function listen(on: boolean): void {
-  if (on) {
-    document.addEventListener('pointerdown', onPointerDown, true)
-    document.addEventListener('keydown', onKey, true)
-  } else {
-    document.removeEventListener('pointerdown', onPointerDown, true)
-    document.removeEventListener('keydown', onKey, true)
-  }
-}
-
-watch(open, listen)
-onBeforeUnmount(() => listen(false))
 </script>
 
 <template>
@@ -84,7 +63,12 @@ onBeforeUnmount(() => listen(false))
       {{ last }}%
     </AppButton>
   </span>
-  <AppInfoPopover :id="popoverId" :anchor="open ? anchorEl : null">
+  <AppInfoPopover
+    :id="popoverId"
+    :anchor="open ? anchorEl : null"
+    interactive
+    @close="open = false"
+  >
     <span class="cache-rate-card">
       <span class="cache-rate-lead"
         >The share of each turn's input served from the prompt cache. Cached input costs a fraction
