@@ -56,6 +56,26 @@ func TestSudoModeCodes(t *testing.T) {
 	}
 }
 
+func TestSudoModeCodesWhenInitWriteFails(t *testing.T) {
+	h := newHarnessWith(t, func(context.Context) (io.ReadWriteCloser, error) {
+		cmd := exec.Command("sh", "-c", `exec 0<&-; echo "sudo: a password is required" >&2; exit 1`)
+		pipe, err := startPipe(cmd, true)
+		if err != nil {
+			return nil, err
+		}
+		// EOF on the raw pipe guarantees the child closed stdin before SFTP sends its init packet.
+		if _, err := io.Copy(io.Discard, pipe.stdout); err != nil {
+			pipe.Close()
+			return nil, err
+		}
+		return pipe, nil
+	})
+	r := h.fails(msg{"op": "home"}, CodeSudoPassword)
+	if r["error"] != "sshsession: sudo: a password is required" {
+		t.Fatalf("error = %v", r["error"])
+	}
+}
+
 // With a sudo that just runs its command, sudo mode reaches the machine's real sftp-server.
 func TestSudoModeServes(t *testing.T) {
 	var real string

@@ -222,13 +222,21 @@ func (p *sshPipe) Read(b []byte) (int, error) {
 	case <-time.After(exitWait):
 	}
 	msg := p.stderr.String()
-	if code, line := classify(msg, p.sudo); code != "" {
-		return n, &codedError{code: code, err: fmt.Errorf("sshsession: %s", line)}
+	if reason := p.sudoExitError(msg); reason != nil {
+		return n, reason
 	}
 	if msg != "" {
 		return n, fmt.Errorf("ssh: %s: %w", firstLine([]byte(msg), err), io.EOF)
 	}
 	return n, err
+}
+
+func (p *sshPipe) sudoExitError(stderr string) *codedError {
+	code, line := classify(stderr, p.sudo)
+	if code == "" {
+		return nil
+	}
+	return &codedError{code: code, err: fmt.Errorf("sshsession: %s", line)}
 }
 
 func (p *sshPipe) Close() error {

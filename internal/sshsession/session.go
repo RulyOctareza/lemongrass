@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/pkg/sftp"
@@ -280,6 +281,13 @@ func (s *Session) conn() (*sftp.Client, string, <-chan struct{}, error) {
 		var ce *codedError
 		if errors.As(err, &ce) {
 			return nil, "", nil, ce
+		}
+		// If ssh exits before the first packet is written, the handshake never reads EOF.
+		// Closing the stream has already collected stderr for the same diagnosis.
+		if pipe, ok := rwc.(*sshPipe); ok && errors.Is(err, syscall.EPIPE) {
+			if reason := pipe.sudoExitError(pipe.stderr.String()); reason != nil {
+				return nil, "", nil, reason
+			}
 		}
 		return nil, "", nil, &codedError{code: CodeNotLoggedIn, err: fmt.Errorf("sshsession: start sftp: %w", err)}
 	}

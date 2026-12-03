@@ -10,7 +10,7 @@ import (
 
 func TestShellCallStartIsReturnedOnceByItsKey(t *testing.T) {
 	store := openTestStore(t)
-	at := time.Date(2026, 11, 24, 10, 0, 0, 123456789, time.UTC)
+	at := time.Now().UTC().Add(-time.Second)
 	if err := store.StartShellCall("s1", "call-1", at); err != nil {
 		t.Fatalf("StartShellCall: %v", err)
 	}
