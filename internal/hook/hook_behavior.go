@@ -20,6 +20,7 @@ const (
 	gateMemory       = "memory"
 	gateClose        = "close"
 	gateTempWrite    = "temp_write"
+	gateWrapUp       = "wrap_up"
 	gateUnknown      = "unknown"
 )
 

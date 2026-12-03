@@ -140,6 +140,15 @@ const shellAccount = computed(() => {
   return accountLabel(active.account)
 })
 
+const shellCommand = computed(() =>
+  activeTab.value?.kind === 'shell' ? (activeTab.value.command ?? '') : ''
+)
+
+// The project the Wrap up line's task and the tab's marks belong to.
+const shellProjectPath = computed(() =>
+  activeTab.value ? tabProjectRef(props.project, activeTab.value).path : props.project.path
+)
+
 const shellContext = computed(() => {
   const active = props.leaf.tabs.find((tab) => tab.id === props.leaf.activeTabId)
   if (active?.kind !== 'shell' || !['claude', 'agy', 'codex'].includes(active.command ?? ''))
@@ -950,7 +959,12 @@ onBeforeUnmount(() => {
       </span>
       <span v-if="shellContext" class="strip-item">
         <StripIcon name="context" />
-        <ContextMeter :context="shellContext" />
+        <ContextMeter
+          :context="shellContext"
+          :tab-id="leaf.activeTabId ?? ''"
+          :project-path="shellProjectPath"
+          :command="shellCommand"
+        />
       </span>
       <span v-if="shellTurns" class="strip-item">
         <StripIcon name="cache" />

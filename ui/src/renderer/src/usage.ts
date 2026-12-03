@@ -63,13 +63,6 @@ export function startContextFeed(): void {
   })
 }
 
-// Orange past 40% and red past 50%, well before Claude Code compacts, so the human can wrap up a session first.
-export function contextLevel(percent: number): 'normal' | 'warn' | 'danger' {
-  if (percent > 50) return 'danger'
-  if (percent > 40) return 'warn'
-  return 'normal'
-}
-
 export function tokenCount(tokens: number): string {
   const short = (n: number, unit: string): string =>
     `${n >= 10 ? Math.round(n) : Math.round(n * 10) / 10}${unit}`

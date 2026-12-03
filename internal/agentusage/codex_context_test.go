@@ -37,13 +37,51 @@ func TestCodexContextUsesLatestCompleteResponse(t *testing.T) {
 
 	at, _ := time.Parse(time.RFC3339Nano, codexContextTime)
 	want := Context{UsedTokens: 143_488, WindowTokens: 475_000, SeenAt: at.Unix(), Vendor: "codex"}
-	got, ok := lastCodexContext(rollout, "session-a", "first-model")
-	if !ok || got != want {
+	got, model, ok := lastCodexContext(rollout, "session-a", "")
+	if !ok || got != want || model != "first-model" {
 		t.Fatalf("context = %+v, %t; want %+v", got, ok, want)
 	}
-	if _, ok := lastCodexContext(rollout, "session-b", "first-model"); ok {
+	if _, _, ok := lastCodexContext(rollout, "session-b", "first-model"); ok {
 		t.Fatalf("another session's rollout produced a sample")
 	}
+}
+
+func TestRecordCodexCompactionPoint(t *testing.T) {
+	home := t.TempDir()
+	codexHome := t.TempDir()
+	t.Setenv("CODEX_HOME", codexHome)
+	t.Setenv(CompactionEnv, "")
+	rollout := filepath.Join(home, "rollout-1-session-a.jsonl")
+	writeCodexContextRollout(t, filepath.Join(codexHome, "models_cache.json"), `{"models":[
+		{"slug":"test-model","max_context_window":872000,"effective_context_window_percent":95},
+		{"slug":"test-lower-limit","max_context_window":872000,"auto_compact_token_limit":600000}
+	]}`)
+	record := func(model string, window int64, config string, want int64) {
+		t.Helper()
+		t.Setenv(codexCompactionConfigEnv, config)
+		writeCodexContextRollout(t, rollout, fmt.Sprintf(`{"type":"turn_context","payload":{"model":%q}}`+"\n", model)+
+			codexContextEvent(100_000, window))
+		if err := RecordCodexContext(home, "tab-a", "session-a", rollout, "", false); err != nil {
+			t.Fatal(err)
+		}
+		rec, err := readContext(codexContextPath(home, "tab-a", "session-a"))
+		if err != nil || rec.CompactAt != want {
+			t.Fatalf("compaction point = %d, %v; want %d", rec.CompactAt, err, want)
+		}
+	}
+	const defaults = `{"window":1000000,"scope":"total"}`
+	record("test-model", 828_400, defaults, 784_800)
+	record("test-model", 475_000, `{"window":500000,"scope":"total"}`, 450_000)
+	record("test-model", 828_400, `{"window":1000000,"scope":"total","limit":828399}`, 784_800)
+	record("test-model", 828_400, `{"window":1000000,"scope":"total","limit":500000}`, 500_000)
+	record("test-lower-limit", 828_400, defaults, 600_000)
+	record("test-model", 828_400, `{"window":1000000,"scope":"body_after_prefix","limit":400000}`, 828_400)
+	record("test-model", 475_000, defaults, 0)
+	record("unknown-model", 828_400, defaults, 0)
+	record("test-model", 828_400, defaults, 784_800)
+
+	t.Setenv(CompactionEnv, CompactionManaged)
+	record("test-model", 828_400, defaults, 0)
 }
 
 func TestCodexContextResetsForModelChangeAndCompaction(t *testing.T) {

@@ -4,6 +4,11 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import { execFile } from 'child_process'
 import type { TabBusy, TabHookState, TabStateChange } from '../preload/types'
+import { pastePrompt, type PasteOutcome } from './tabNudge'
+import { wrapUpLine } from './wrapUp'
+
+const SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/
+const TAB_ID = /^[A-Za-z0-9-]{1,64}$/
 
 const LGRASS_TIMEOUT_MS = 5_000
 
@@ -116,6 +121,29 @@ export function registerTabSessionHandlers(lgrassdPath: string | null): void {
   )
 
   ipcMain.handle('tabSessions:states', (_event, projectPath: string) => tabStates(projectPath))
+
+  // Main composes the line from a checked slug, so the renderer sends no text of its own. The mark is set only once
+  // the line is typed: its refusals are what end a running turn, and they explain themselves to the agent.
+  ipcMain.handle(
+    'tabSessions:wrapUp',
+    async (
+      _event,
+      projectPath: string,
+      tabId: string,
+      slug: string | null
+    ): Promise<PasteOutcome | 'invalid'> => {
+      if (!lgrassdPath || !TAB_ID.test(tabId) || (slug !== null && !SLUG.test(slug)))
+        return 'invalid'
+      const outcome = await pastePrompt(tabId, wrapUpLine(slug))
+      if (outcome !== 'typed') return outcome
+      try {
+        await runLgrassd(lgrassdPath, projectPath, ['wrapup', tabId])
+      } catch (err) {
+        console.error('lgrassd tabs wrapup failed:', err)
+      }
+      return outcome
+    }
+  )
 
   ipcMain.handle(
     'tabSessions:owners',

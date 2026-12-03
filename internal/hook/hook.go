@@ -230,6 +230,9 @@ func hookPreToolUse(store *session.Store, payload hookEvent, projectPath string)
 	if deny := collaboratorGateDeny(store, payload); deny != "" {
 		return newHookResult("PreToolUse", "deny", []string{deny}).refusedBy(gateCollaborator)
 	}
+	if deny := wrapUpGateDeny(store, payload, roots); deny != "" {
+		return newHookResult("PreToolUse", "deny", []string{deny}).refusedBy(gateWrapUp)
+	}
 
 	if payload.TabID != "" {
 		if verdict := dangerDecision(payload); verdict != nil {
@@ -371,6 +374,7 @@ func hookPostToolUse(store *session.Store, payload hookEvent, projectPath string
 
 // The app holds typed nudges while the human writes a draft, so the human's own prompt carries whatever was held.
 func hookUserPromptSubmit(store *session.Store, payload hookEvent) hookResult {
+	wrapUpPrompt(store, payload)
 	var parts []string
 	if payload.Vendor == "agy" {
 		compaction, renewed := agyCompactionContext(store, payload)

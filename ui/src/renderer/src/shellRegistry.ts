@@ -2,6 +2,7 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import { shellInputHeld } from './coldTabs'
+import { managedCompactionFor } from './compactionSettings'
 import { reactive, watch } from 'vue'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -279,6 +280,7 @@ async function start(session: ShellSession): Promise<void> {
     cwd: spec.cwd,
     account: spec.account,
     orientation: spec.thinker ? 'thinker' : 'tab',
+    managedCompaction: managedCompactionFor(spec.command),
     tabId: isResumableCommand(spec.command) ? spec.id : undefined,
     cols,
     rows

@@ -30,7 +30,7 @@ func RecordCodexContext(home, tabID, sessionID, transcriptPath, model string, re
 	}
 	path := codexContextPath(home, tabID, sessionID)
 	old, oldErr := readContext(path)
-	rec, observed := lastCodexContext(transcriptPath, sessionID, model)
+	rec, sampleModel, observed := lastCodexContext(transcriptPath, sessionID, model)
 	if !observed && oldErr == nil {
 		rec = old
 	}
@@ -38,7 +38,17 @@ func RecordCodexContext(home, tabID, sessionID, transcriptPath, model string, re
 		rec.TurnEndedAt = old.TurnEndedAt
 	}
 	rec.Vendor = codexVendor
-	if !refresh && (!observed || (oldErr == nil && old == rec)) {
+	config := os.Getenv(codexCompactionConfigEnv)
+	switch {
+	case os.Getenv(CompactionEnv) == CompactionManaged || config == "":
+		rec.CompactAt = 0
+	case observed:
+		rec.CompactAt = codexCompactAt(CodexHome(home), sampleModel, rec.WindowTokens, config)
+	case refresh:
+		// A resumed tab can have different settings from the process that wrote this sample.
+		rec.CompactAt = codexCompactAt(CodexHome(home), model, rec.WindowTokens, config)
+	}
+	if !refresh && ((oldErr == nil && old == rec) || (oldErr != nil && !observed)) {
 		return nil
 	}
 	return writeContext(home, path, rec, time.Now())
@@ -94,18 +104,18 @@ type codexContextLine struct {
 
 // A compaction or a model change makes an earlier sample inapplicable. If the tail
 // contains no usage or reset, keep the last observed sample while the agent runs tools.
-func lastCodexContext(path, sessionID, model string) (Context, bool) {
+func lastCodexContext(path, sessionID, model string) (Context, string, bool) {
 	var rec Context
 	name := filepath.Base(path)
 	if !strings.HasPrefix(name, "rollout-") || !strings.HasSuffix(name, "-"+sessionID+".jsonl") {
-		return rec, false
+		return rec, "", false
 	}
 	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
-		return rec, false
+		return rec, "", false
 	}
 	tail, _, err := readCodexRolloutTail(path)
 	if err != nil {
-		return rec, false
+		return rec, "", false
 	}
 	lines := bytes.Split(tail, []byte("\n"))
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -122,13 +132,13 @@ func lastCodexContext(path, sessionID, model string) (Context, bool) {
 		}
 		switch {
 		case line.Type == "compacted", line.Type == "event_msg" && line.Payload.Type == "context_compacted":
-			return rec, true
+			return rec, model, true
 		case line.Type == "turn_context" && line.Payload.Model != "":
 			if model != "" && line.Payload.Model != model {
-				return Context{}, true
+				return Context{}, "", true
 			}
 			if rec.WindowTokens > 0 {
-				return rec, true
+				return rec, line.Payload.Model, true
 			}
 		case line.Type == "event_msg" && line.Payload.Type == "token_count" && rec.WindowTokens == 0:
 			info := line.Payload.Info
@@ -145,5 +155,5 @@ func lastCodexContext(path, sessionID, model string) (Context, bool) {
 			}
 		}
 	}
-	return rec, rec.WindowTokens > 0
+	return rec, model, rec.WindowTokens > 0
 }

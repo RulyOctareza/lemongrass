@@ -263,6 +263,7 @@ interface Api {
     states: (projectPath: string) => Promise<Record<string, TabBusy>>
     owners: (projectPath: string) => Promise<Record<string, string>>
     closeTask: (tabId: string, slug: string) => Promise<string>
+    wrapUp: (projectPath: string, tabId: string, slug: string | null) => Promise<string>
     onNudgeHeld: (callback: (held: { tabId: string }) => void) => () => void
     taskPopup: (
       projectPath: string,

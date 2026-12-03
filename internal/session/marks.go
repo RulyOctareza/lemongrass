@@ -20,6 +20,13 @@ func CommandMark(command string) string { return "cmd:" + command }
 // A mark that a Claude thinker has read its role with ThinkerStartCommand.
 var ThinkerStartMark = CommandMark(ThinkerStartCommand)
 
+// A mark that the human pressed Wrap up on the tab: until the human's next own prompt its tool calls are limited to
+// wrapping up.
+const WrapUpMark = "wrap-up"
+
+// A mark that the wrap-up line has reached the agent, so the human's next own prompt ends the wrap-up.
+const WrapUpDeliveredMark = "wrap-up:delivered"
+
 // A mark that a thinker has made its first tool call of the session.
 const FirstToolMark = "tool:first"
 
@@ -69,6 +76,17 @@ func (s *Store) MarkedAt(tabID, kind string) (time.Time, bool, error) {
 	}
 	t, err := time.Parse(time.RFC3339Nano, ts)
 	return t, err == nil, err
+}
+
+// Unmark removes the named marks from the tab and keeps the rest.
+func (s *Store) Unmark(tabID string, kinds ...string) error {
+	for _, kind := range kinds {
+		if _, err := s.db.Exec(`DELETE FROM lg_ready_marks WHERE project_id = ? AND tab_id = ? AND kind = ?`,
+			s.projectID, tabID, kind); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) ClearMarks(tabID string) error {

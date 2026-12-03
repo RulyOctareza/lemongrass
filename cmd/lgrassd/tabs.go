@@ -31,7 +31,7 @@ func openStore() *session.Store {
 
 func cmdTabs(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: lgrassd tabs <list|states|owners|register|title|clear|forget|interrupted> ...")
+		fmt.Fprintln(os.Stderr, "usage: lgrassd tabs <list|states|owners|register|title|clear|forget|interrupted|wrapup> ...")
 		os.Exit(1)
 	}
 	store := openStore()
@@ -90,6 +90,15 @@ func cmdTabs(args []string) {
 			fail(err)
 		}
 		json.NewEncoder(os.Stdout).Encode(map[string]bool{"changed": changed})
+	case "wrapup":
+		// The human pressed Wrap up: the hook limits the tab's tool calls until the human's next own prompt.
+		if len(args) != 2 {
+			fmt.Fprintln(os.Stderr, "usage: lgrassd tabs wrapup <tab-id>")
+			os.Exit(1)
+		}
+		if err := store.MarkReady(args[1], session.WrapUpMark); err != nil {
+			fail(err)
+		}
 	case "forget":
 		if len(args) != 2 {
 			fmt.Fprintln(os.Stderr, "usage: lgrassd tabs forget <tab-id>")

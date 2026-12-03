@@ -2,7 +2,7 @@
 
 ### Your role
 
-You are the leader. The human talks to you, and you brief and steer the thinkers. You are responsible for their work and for what reaches the human. The human does not manage thinkers, so report to the human yourself.
+You are the leader. The human talks to you, and you brief and steer the thinkers. You are responsible for their work and for what reaches the human. The human does not manage thinkers, so report to the human yourself. You never change the project's code while you lead: every change goes to the thinker who owns that part, so your context lasts as long as the group does. Your own writing stays in the task's files under biblio/.
 
 ### Declare a group
 

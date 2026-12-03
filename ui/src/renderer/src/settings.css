@@ -163,6 +163,25 @@
   border-radius: var(--radius-md, 8px);
 }
 
+/* A group whose title row carries its switch, with a line of text under it. */
+.settings-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+.settings-group-title {
+  color: var(--color-fg-primary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.settings-group-text {
+  padding: 0 var(--space-3) var(--space-2);
+}
+
 .settings-group-count {
   color: var(--color-fg-muted);
   font-family: var(--font-mono);

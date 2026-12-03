@@ -7,13 +7,21 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { resumeArgs, spawnArgs } from '../renderer/src/shellAgents.ts'
-import { codexContextArgs } from './codexContextLaunch.ts'
+import { codexCompactionArgs, codexCompactionEnv, codexContextArgs } from './codexContextLaunch.ts'
 
 const LONG_CONTEXT = ['-c', 'model_context_window=1000000']
+const MANAGED_COMPACTION = [
+  '-c',
+  'model_auto_compact_token_limit_scope=body_after_prefix',
+  '-c',
+  'model_auto_compact_token_limit=1000000'
+]
 
 function fixture(t: TestContext): {
   write(relativePath: string, content: string): void
   contextArgs(args?: string[]): string[]
+  compactionArgs(args?: string[], managed?: boolean): string[]
+  compactionEnv(args?: string[], managed?: boolean): Record<string, string>
 } {
   const root = mkdtempSync(join(tmpdir(), 'codex-context-launch-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -29,7 +37,16 @@ function fixture(t: TestContext): {
   function contextArgs(args: string[] = []): string[] {
     return codexContextArgs(args, cwd, codexHome, systemConfig)
   }
-  return { write, contextArgs }
+  return {
+    write,
+    contextArgs,
+    compactionArgs(args = [], managed = true) {
+      return codexCompactionArgs(args, cwd, managed, codexHome, systemConfig)
+    },
+    compactionEnv(args = [], managed = false) {
+      return codexCompactionEnv(args, cwd, managed, codexHome, systemConfig)
+    }
+  }
 }
 
 test('requests a million tokens for fresh, resumed, and thinker launches', (t) => {
@@ -96,4 +113,62 @@ test('leaves custom model catalogs and providers in charge of their context', (t
   assert.deepEqual(contextArgs(['-c', 'model_provider="openai"']), LONG_CONTEXT)
   write('codex-home/config.toml', 'model_catalog_json = "my-models.json"\n')
   assert.deepEqual(contextArgs(), [])
+})
+
+test('adds the compaction flags to fresh and resumed managed launches', (t) => {
+  const { compactionArgs } = fixture(t)
+  assert.deepEqual(compactionArgs(), MANAGED_COMPACTION)
+  assert.deepEqual(compactionArgs(['resume', 'session-id']), MANAGED_COMPACTION)
+  assert.deepEqual(compactionArgs([], false), [])
+  assert.deepEqual(
+    compactionArgs(['--', '-c', 'model_auto_compact_token_limit=200000']),
+    MANAGED_COMPACTION
+  )
+})
+
+test('preserves either explicit compaction setting', (t) => {
+  const { write, compactionArgs } = fixture(t)
+  assert.deepEqual(compactionArgs(['-cmodel_auto_compact_token_limit=200000']), [])
+  assert.deepEqual(
+    compactionArgs(['resume', 'session-id', '--config=model_auto_compact_token_limit_scope=total']),
+    []
+  )
+  write('codex-home/work.config.toml', 'model_auto_compact_token_limit = 200_000\n')
+  assert.deepEqual(compactionArgs(), MANAGED_COMPACTION)
+  assert.deepEqual(compactionArgs(['-p', 'work']), [])
+  write('other-project/.codex/config.toml', '"model_auto_compact_token_limit_scope" = "total"\n')
+  assert.deepEqual(compactionArgs(['-C', '../../other-project']), [])
+})
+
+test('passes the actual unmanaged limit, scope, and requested window to the hook', (t) => {
+  const { write, compactionEnv } = fixture(t)
+  function snapshot(args: string[] = []): unknown {
+    return JSON.parse(compactionEnv(args).LGRASS_CODEX_COMPACTION_CONFIG)
+  }
+  assert.deepEqual(snapshot(), { window: 1_000_000, scope: 'total' })
+  assert.deepEqual(compactionEnv([], true), {})
+  write('system-config.toml', 'model_auto_compact_token_limit = 300_000\n')
+  write('codex-home/config.toml', 'model_auto_compact_token_limit = 290_000\n')
+  write('codex-home/work.config.toml', 'model_context_window = 400_000\n')
+  write('project/.codex/config.toml', 'model_auto_compact_token_limit = 275_000\n')
+  assert.deepEqual(snapshot(['-p', 'work']), { window: 400_000, limit: 275_000, scope: 'total' })
+  assert.deepEqual(
+    snapshot([
+      '-p',
+      'work',
+      '-c',
+      'model_auto_compact_token_limit=250000',
+      '-c',
+      'model_auto_compact_token_limit_scope=body_after_prefix'
+    ]),
+    { window: 400_000, limit: 250_000, scope: 'body_after_prefix' }
+  )
+})
+
+test('omits the snapshot for an ambiguous or independently configured compaction point', (t) => {
+  const { write, compactionEnv } = fixture(t)
+  assert.deepEqual(compactionEnv(['-c', 'model_post_turn_compact_threshold_percent=65']), {})
+  assert.deepEqual(compactionEnv(['-c', 'model_catalog_json="catalog.json"']), {})
+  write('codex-home/config.toml', '[profiles.work]\nmodel_auto_compact_token_limit = 290_000\n')
+  assert.deepEqual(compactionEnv(['-p', 'work']), {})
 })

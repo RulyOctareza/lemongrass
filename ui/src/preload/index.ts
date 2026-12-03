@@ -175,6 +175,8 @@ const tabSessions = {
   // Types the close prompt for a task into a tab, composed in main from the slug.
   closeTask: (tabId: string, slug: string): Promise<string> =>
     ipcRenderer.invoke('tabSessions:closeTask', tabId, slug),
+  wrapUp: (projectPath: string, tabId: string, slug: string | null): Promise<string> =>
+    ipcRenderer.invoke('tabSessions:wrapUp', projectPath, tabId, slug),
   // Raises the OS popup for a task reminder that just became due; main fixes its text by kind.
   taskPopup: (
     projectPath: string,

@@ -36,6 +36,9 @@ type Context struct {
 	// TurnEndedAt is when the tab's latest Codex turn ended, 0 while one runs. A Codex sample can come from mid-turn,
 	// so idle time is counted from this instead of SeenAt.
 	TurnEndedAt int64 `json:"turn_ended_at,omitempty"`
+	// CompactAt is the used-token count at which the vendor will auto-compact this session, 0 when lemongrass
+	// manages compaction (CompactionEnv), the user turned it off, or it cannot be known.
+	CompactAt int64 `json:"compact_at,omitempty"`
 }
 
 func ContextDir(home string) string {
@@ -66,7 +69,13 @@ func recordContext(home, tabID, vendor string, payload []byte, now time.Time) er
 	}
 	var p struct {
 		TranscriptPath string `json:"transcript_path"`
-		ContextWindow  *struct {
+		Model          struct {
+			ID string `json:"id"`
+		} `json:"model"`
+		Workspace struct {
+			ProjectDir string `json:"project_dir"`
+		} `json:"workspace"`
+		ContextWindow *struct {
 			Size         int64 `json:"context_window_size"`
 			CurrentUsage *struct {
 				Input         int64 `json:"input_tokens"`
@@ -84,9 +93,16 @@ func recordContext(home, tabID, vendor string, payload []byte, now time.Time) er
 	}
 	u := cw.CurrentUsage
 	rec := Context{UsedTokens: u.Input + u.CacheCreation + u.CacheRead, WindowTokens: cw.Size, SeenAt: now.Unix(), Vendor: vendor}
+	switch vendor {
+	case agyVendor:
+		rec.CompactAt = agyCompactAt
+	case "":
+		rec.CompactAt = claudeCompactAt(home, p.Workspace.ProjectDir, p.Model.ID, cw.Size)
+	}
 	path := contextPath(home, tabID)
 	old, oldErr := readContext(path)
-	if oldErr == nil && old.UsedTokens == rec.UsedTokens && old.WindowTokens == rec.WindowTokens && old.Vendor == rec.Vendor {
+	if oldErr == nil && old.UsedTokens == rec.UsedTokens && old.WindowTokens == rec.WindowTokens && old.Vendor == rec.Vendor &&
+		old.CompactAt == rec.CompactAt {
 		return nil
 	}
 	// A turn served wholly from cache writes nothing, so it keeps the lifetime an earlier write asked for.

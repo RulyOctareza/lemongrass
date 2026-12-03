@@ -18,7 +18,12 @@ import { resolveShellBinary } from './shellBinary'
 import { agentPath } from './agentPaths'
 import { SHELL_COMMAND, shellTabLaunch } from './shellTab'
 import { agyLaunch } from './agyLaunch'
-import { codexContextArgs } from './codexContextLaunch'
+import { codexCompactionArgs, codexCompactionEnv, codexContextArgs } from './codexContextLaunch'
+import {
+  claudeCompactionLaunch,
+  COMPACTION_ENV,
+  COMPACTION_MANAGED
+} from './claudeCompactionLaunch'
 import {
   windowsLaunch,
   windowsShell,
@@ -50,6 +55,8 @@ interface SpawnOptions {
   account?: string
   /** Which orientation a Claude tab starts with. */
   orientation?: OrientationRole
+  /** The human's compaction toggle for this agent at launch; see claudeCompactionLaunch and codexCompactionArgs. */
+  managedCompaction?: boolean
   cols?: number
   rows?: number
 }
@@ -143,10 +150,31 @@ export function registerPtyHandlers(
         : { args: [], env: {} }
     const codexContext =
       opts.command === 'codex' ? codexContextArgs(opts.args ?? [], opts.cwd ?? homedir()) : []
+    const managedCompaction = opts.managedCompaction ?? false
+    const claudeCompaction = claudeCompactionLaunch(opts.command, managedCompaction, process.env)
+    // Codex adds its flags only when the user's own configuration leaves compaction to it, and only then is the tab
+    // marked managed, so a user's own limit keeps its compaction point on the meter.
+    const codexCompaction =
+      opts.command === 'codex'
+        ? codexCompactionArgs(opts.args ?? [], opts.cwd ?? homedir(), managedCompaction)
+        : []
+    const codexCompactionVars =
+      opts.command === 'codex'
+        ? {
+            ...codexCompactionEnv(
+              opts.args ?? [],
+              opts.cwd ?? homedir(),
+              codexCompaction.length > 0
+            ),
+            ...(codexCompaction.length > 0 ? { [COMPACTION_ENV]: COMPACTION_MANAGED } : {})
+          }
+        : {}
     const args = [
       ...agy.args,
       ...orientation.args,
       ...codexContext,
+      ...codexCompaction,
+      ...claudeCompaction.args,
       ...startupTrimArgs(opts.command, homedir()),
       ...(opts.args ?? [])
     ]
@@ -159,6 +187,8 @@ export function registerPtyHandlers(
       ...startupTrimEnv(opts.command),
       ...orientation.env,
       ...agy.env,
+      ...claudeCompaction.env,
+      ...codexCompactionVars,
       ...(opts.tabId ? { LGRASS_TAB_ID: opts.tabId } : {}),
       ...(PROJECT_DIR_COMMANDS.has(opts.command) && opts.cwd
         ? { LGRASS_PROJECT_DIR: opts.cwd }

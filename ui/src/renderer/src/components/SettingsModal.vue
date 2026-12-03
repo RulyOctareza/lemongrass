@@ -28,6 +28,7 @@ import CreditsSection from './credits/CreditsSection.vue'
 import GeneralSection from './general/GeneralSection.vue'
 import AppearanceSection from './appearance/AppearanceSection.vue'
 import UsageMeters from './UsageMeters.vue'
+import CompactionSetting from './CompactionSetting.vue'
 import { claudeUsage, refreshUsage, usageStore } from '../usage'
 import type { Project, StatusLineChainState } from '../../../preload/types'
 import SettingsIcon from './SettingsIcon.vue'
@@ -226,6 +227,7 @@ async function onRemove(name: string): Promise<void> {
           Usage comes from what Codex writes while it runs. When Codex is idle, its last known
           figures are shown.
         </p>
+        <CompactionSetting agent="codex" vendor="Codex" default-point="90% of its window" />
       </section>
 
       <section v-else-if="section === 'agy'" class="settings-section">
@@ -292,9 +294,11 @@ async function onRemove(name: string): Promise<void> {
         </form>
         <p v-if="nameError || addError" class="settings-error">{{ nameError || addError }}</p>
 
+        <CompactionSetting agent="claude" vendor="Claude Code" default-point="about 367K tokens" />
+
         <div v-if="chain" class="settings-group statusline">
-          <div class="statusline-head">
-            <span class="statusline-title">Statusline</span>
+          <div class="settings-group-head">
+            <span class="settings-group-title">Statusline</span>
             <AppCheckbox
               :checked="chain.enabled"
               :disabled="chainBusy"
@@ -304,7 +308,7 @@ async function onRemove(name: string): Promise<void> {
               Record usage
             </AppCheckbox>
           </div>
-          <p class="settings-text statusline-text">
+          <p class="settings-text settings-group-text">
             Lemongrass runs your own statusline commands and reads the quota and context Claude Code
             and Antigravity pass to them. Codex usage is independent of this switch. Antigravity
             tabs opened while recording is off need reopening to start recording.
@@ -342,24 +346,6 @@ async function onRemove(name: string): Promise<void> {
 <style scoped>
 .statusline {
   margin-top: var(--space-3);
-}
-
-.statusline-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3) 0;
-}
-
-.statusline-title {
-  color: var(--color-fg-primary);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-}
-
-.statusline-text {
-  padding: 0 var(--space-3) var(--space-2);
 }
 
 .statusline-body {

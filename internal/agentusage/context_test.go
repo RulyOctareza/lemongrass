@@ -24,7 +24,15 @@ func itoa(n int64) string {
 	return strconv.FormatInt(n, 10)
 }
 
+// clearCompactionEnv keeps the developer's own Claude settings and variables out of a test.
+func clearCompactionEnv(t *testing.T) {
+	for _, k := range []string{CompactionEnv, "CLAUDE_CONFIG_DIR", "DISABLE_AUTO_COMPACT", "DISABLE_COMPACT", "CLAUDE_CODE_AUTO_COMPACT_WINDOW"} {
+		t.Setenv(k, "")
+	}
+}
+
 func TestRecordContextSumsInputAndCache(t *testing.T) {
+	clearCompactionEnv(t)
 	home := t.TempDir()
 	now := time.Unix(1793170000, 0)
 	if err := RecordContext(home, tabA, contextPayload(2, 45204, 1000), now); err != nil {
@@ -34,7 +42,7 @@ func TestRecordContextSumsInputAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Context{UsedTokens: 46206, WindowTokens: 1000000, SeenAt: now.Unix()}
+	want := Context{UsedTokens: 46206, WindowTokens: 1000000, SeenAt: now.Unix(), CompactAt: 367000}
 	if got[tabA] != want {
 		t.Errorf("context = %+v, want %+v", got[tabA], want)
 	}

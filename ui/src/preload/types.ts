@@ -13,6 +13,8 @@ export interface PtySpawnOptions {
   tabId?: string
   account?: string
   orientation?: 'tab' | 'thinker'
+  /** The human's compaction toggle for this agent at launch: lemongrass raises the vendor's compaction point. */
+  managedCompaction?: boolean
   cols?: number
   rows?: number
 }
@@ -1413,6 +1415,9 @@ export interface ContextUsage {
   // When a Codex tab's latest turn ended, in epoch seconds; absent while a turn runs. A Codex sample
   // can come from mid-turn, so its idle time is counted from this.
   turn_ended_at?: number
+  // Where the vendor will auto-compact this session, in used tokens; absent when lemongrass manages compaction,
+  // the user turned it off, or it is unknown.
+  compact_at?: number
 }
 
 // One exchange from a human prompt to the agent's stop, read by lgrassd from the session's own log.
