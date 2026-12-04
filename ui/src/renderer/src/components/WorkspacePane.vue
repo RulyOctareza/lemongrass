@@ -72,7 +72,7 @@ import MarkedText from './MarkedText.vue'
 import ColdCacheWarning from './ColdCacheWarning.vue'
 import { coldAssumed, coldWarningShown, continueCold } from '../coldTabs'
 import { spanText } from '../elapsed'
-import { tabKindOf, type TabContext } from '../tabKinds'
+import { tabKindOf, tabTitle, type TabContext } from '../tabKinds'
 import { tabGlow } from '../tabGlow'
 import { isWorkgroupMember, joinVendor, liveGroupsOf, openJoin } from '../workgroups'
 import type { UsageWindow, WorkgroupInfo } from '../../../preload/types'
@@ -709,7 +709,7 @@ onBeforeUnmount(() => {
         <div
           v-for="tab in leaf.tabs"
           :key="tab.id"
-          v-tip="tabKindOf(tab).title(tab, tabContext(tab))"
+          v-tip="tabTitle(tab, tabContext(tab))"
           class="tab"
           :class="{
             active: tab.id === leaf.activeTabId,

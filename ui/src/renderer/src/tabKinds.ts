@@ -19,6 +19,8 @@ import VaultPanel from './components/VaultPanel.vue'
 import WebPane from './components/WebPane.vue'
 import WorkgroupPane from './components/WorkgroupPane.vue'
 import { shellTitles } from './shellRegistry'
+import { projectTabTitle } from './tabTitles'
+import { groupMembersOf } from './workingProjects'
 import { workgroupStateOf } from './workgroups'
 import {
   behaviorIcon,
@@ -228,4 +230,10 @@ function workgroupName(tab: TabOf<'workgroup'>, ctx: TabContext): string {
 
 export function tabKindOf(tab: WorkspaceTab): TabKind<WorkspaceTab> {
   return kinds[tab.kind] as unknown as TabKind<WorkspaceTab>
+}
+
+// The tab's tooltip, naming its project when that project is in a sibling group.
+export function tabTitle(tab: WorkspaceTab, ctx: TabContext): string {
+  const title = tabKindOf(tab).title(tab, ctx)
+  return projectTabTitle(tab.kind, title, ctx.project.id, groupMembersOf(ctx.project.id))
 }
