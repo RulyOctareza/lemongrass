@@ -31,7 +31,7 @@ func openStore() *session.Store {
 
 func cmdTabs(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: lgrassd tabs <list|states|owners|register|title|clear|forget|interrupted|wrapup> ...")
+		fmt.Fprintln(os.Stderr, "usage: lgrassd tabs <list|states|owners|register|title|clear|forget|interrupted|wrapup|wrapping> ...")
 		os.Exit(1)
 	}
 	store := openStore()
@@ -99,6 +99,16 @@ func cmdTabs(args []string) {
 		if err := store.MarkReady(args[1], session.WrapUpMark); err != nil {
 			fail(err)
 		}
+	case "wrapping":
+		if len(args) != 2 {
+			fmt.Fprintln(os.Stderr, "usage: lgrassd tabs wrapping <tab-id>")
+			os.Exit(1)
+		}
+		on, err := store.WrappingUp(args[1])
+		if err != nil {
+			fail(err)
+		}
+		json.NewEncoder(os.Stdout).Encode(map[string]bool{"wrapping": on})
 	case "forget":
 		if len(args) != 2 {
 			fmt.Fprintln(os.Stderr, "usage: lgrassd tabs forget <tab-id>")

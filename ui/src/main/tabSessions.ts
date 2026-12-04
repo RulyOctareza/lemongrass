@@ -122,8 +122,27 @@ export function registerTabSessionHandlers(lgrassdPath: string | null): void {
 
   ipcMain.handle('tabSessions:states', (_event, projectPath: string) => tabStates(projectPath))
 
+  // A failed read counts as no wrap-up, so a broken check never locks the button.
+  async function wrappingUp(lgrassd: string, projectPath: string, tabId: string): Promise<boolean> {
+    try {
+      return (
+        JSON.parse(await runLgrassd(lgrassd, projectPath, ['wrapping', tabId])).wrapping === true
+      )
+    } catch (err) {
+      console.error('lgrassd tabs wrapping failed:', err)
+      return false
+    }
+  }
+
+  ipcMain.handle(
+    'tabSessions:wrapUpActive',
+    async (_event, projectPath: string, tabId: string): Promise<boolean> =>
+      !!lgrassdPath && TAB_ID.test(tabId) && wrappingUp(lgrassdPath, projectPath, tabId)
+  )
+
   // Main composes the line from a checked slug, so the renderer sends no text of its own. The mark is set only once
-  // the line is typed: its refusals are what end a running turn, and they explain themselves to the agent.
+  // the line is typed: its refusals are what end a running turn, and they explain themselves to the agent. While the
+  // mark stands the tab is already wrapping up, and a second line would only repeat the first.
   ipcMain.handle(
     'tabSessions:wrapUp',
     async (
@@ -131,9 +150,10 @@ export function registerTabSessionHandlers(lgrassdPath: string | null): void {
       projectPath: string,
       tabId: string,
       slug: string | null
-    ): Promise<PasteOutcome | 'invalid'> => {
+    ): Promise<PasteOutcome | 'invalid' | 'pending'> => {
       if (!lgrassdPath || !TAB_ID.test(tabId) || (slug !== null && !SLUG.test(slug)))
         return 'invalid'
+      if (await wrappingUp(lgrassdPath, projectPath, tabId)) return 'pending'
       const outcome = await pastePrompt(tabId, wrapUpLine(slug))
       if (outcome !== 'typed') return outcome
       try {

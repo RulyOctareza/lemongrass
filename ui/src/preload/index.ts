@@ -177,6 +177,9 @@ const tabSessions = {
     ipcRenderer.invoke('tabSessions:closeTask', tabId, slug),
   wrapUp: (projectPath: string, tabId: string, slug: string | null): Promise<string> =>
     ipcRenderer.invoke('tabSessions:wrapUp', projectPath, tabId, slug),
+  // Whether the tab is still wrapping up from an earlier Wrap up, until the human's next own prompt.
+  wrapUpActive: (projectPath: string, tabId: string): Promise<boolean> =>
+    ipcRenderer.invoke('tabSessions:wrapUpActive', projectPath, tabId),
   // Raises the OS popup for a task reminder that just became due; main fixes its text by kind.
   taskPopup: (
     projectPath: string,

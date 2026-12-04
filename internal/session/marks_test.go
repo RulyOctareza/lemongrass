@@ -131,3 +131,22 @@ func TestMarkedAt(t *testing.T) {
 		t.Fatal("mark survived a clear")
 	}
 }
+
+func TestWrappingUpFollowsTheWrapUpMark(t *testing.T) {
+	store := openTestStore(t)
+	if on, err := store.WrappingUp(tabA); on || err != nil {
+		t.Fatalf("fresh tab: on=%v err=%v", on, err)
+	}
+	store.MarkReady(tabA, WrapUpMark)
+	if on, _ := store.WrappingUp(tabA); !on {
+		t.Fatal("marked tab is not wrapping up")
+	}
+	if on, _ := store.WrappingUp(tabB); on {
+		t.Fatal("another tab sees the wrap-up")
+	}
+	store.MarkReady(tabA, WrapUpDeliveredMark)
+	store.Unmark(tabA, WrapUpMark, WrapUpDeliveredMark)
+	if on, _ := store.WrappingUp(tabA); on {
+		t.Fatal("wrap-up survived the human's prompt")
+	}
+}

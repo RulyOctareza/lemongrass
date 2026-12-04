@@ -40,6 +40,9 @@ const anchorEl = ref<HTMLElement | null>(null)
 const open = ref(false)
 const busy = ref(false)
 const notice = ref('')
+// The tab is still wrapping up from an earlier press, which only the human's next own prompt in the tab ends, so a
+// second press would type the same line again. Read when the card opens, and set at once by a press.
+const sent = ref(false)
 
 // Each outcome main can report back from typing the line; a typed line needs no notice.
 const NOTICES: Record<string, string> = {
@@ -58,7 +61,14 @@ async function wrapUp(): Promise<void> {
   )
   busy.value = false
   notice.value = NOTICES[outcome] ?? ''
+  if (outcome === 'typed' || outcome === 'pending') sent.value = true
   if (outcome === 'typed') open.value = false
+}
+
+async function readSent(): Promise<void> {
+  sent.value = await window.api.tabSessions
+    .wrapUpActive(props.projectPath, props.tabId)
+    .catch(() => false)
 }
 
 // A color change alone waits for the human to notice it, so each rise to orange and to red also pops a
@@ -82,8 +92,15 @@ function toggle(): void {
 }
 
 watch(open, (value) => {
-  if (!value) notice.value = ''
+  if (value) void readSent()
+  else notice.value = ''
 })
+watch(
+  () => props.tabId,
+  () => {
+    sent.value = false
+  }
+)
 watch(
   level,
   (value) => {
@@ -137,9 +154,14 @@ watch(headsUp, (value) => {
   >
     <span class="context-headsup">
       <span class="context-headsup-text">{{ headsUp }}</span>
-      <span v-if="notice" class="context-headsup-notice">{{ notice }}</span>
+      <span v-if="sent" class="context-headsup-sent"
+        >This tab is wrapping up. Your next prompt in the tab ends it.</span
+      >
+      <span v-else-if="notice" class="context-headsup-notice">{{ notice }}</span>
       <span class="context-headsup-actions">
-        <AppButton size="sm" variant="primary" :disabled="busy" @click="wrapUp">Wrap up</AppButton>
+        <AppButton size="sm" variant="primary" :disabled="busy || sent" @click="wrapUp">{{
+          sent ? 'Wrap up sent' : 'Wrap up'
+        }}</AppButton>
       </span>
     </span>
   </AppInfoPopover>
@@ -205,6 +227,10 @@ watch(headsUp, (value) => {
 
 .context-headsup-notice {
   color: var(--color-warning);
+}
+
+.context-headsup-sent {
+  color: var(--color-fg-muted);
 }
 
 .context-headsup-actions {

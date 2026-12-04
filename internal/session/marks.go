@@ -63,6 +63,13 @@ func (s *Store) Marks(tabID string) (map[string]bool, error) {
 	return out, rows.Err()
 }
 
+// WrappingUp reports whether the human pressed Wrap up on the tab and has not yet ended it with an own prompt, so the
+// app never types a second wrap-up line into the same wrap-up.
+func (s *Store) WrappingUp(tabID string) (bool, error) {
+	_, ok, err := s.MarkedAt(tabID, WrapUpMark)
+	return ok, err
+}
+
 // MarkedAt is when the tab last recorded the mark; ok is false when it holds none.
 func (s *Store) MarkedAt(tabID, kind string) (time.Time, bool, error) {
 	var ts string
