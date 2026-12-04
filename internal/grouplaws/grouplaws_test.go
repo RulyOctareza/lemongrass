@@ -85,27 +85,10 @@ func TestSourcesHashEverySummary(t *testing.T) {
 	}
 }
 
-func TestParagraphRendersTheApprovedSentenceForOneSibling(t *testing.T) {
-	template := "This project is linked with sibling projects: {projects}. You may read and change any of them."
-	x := project.Project{Name: "X", Path: "/path/X"}
-	y := project.Project{Name: "Y", Path: "/path/Y"}
-	got := RenderParagraph(template, []project.Project{x, y})
-	want := "This project is linked with sibling projects: X at `/path/X`, where every tab of the group starts, and Y at `/path/Y`. You may read and change any of them."
-	if got != want {
-		t.Errorf("paragraph = %q\nwant        %q", got, want)
-	}
-	z := project.Project{Name: "Z", Path: "/path/Z"}
-	if got := RenderParagraph(template, []project.Project{x, y, z}); !strings.Contains(got, "starts, Y at `/path/Y`, and Z at `/path/Z`.") {
-		t.Errorf("three members = %q", got)
-	}
-}
-
 func TestRefreshWritesFilesAndReportsOnlyChangedLines(t *testing.T) {
 	testenv.Home(t)
 	x := member(t, "x", "alpha", header+"- Shared rule. -- biblio/laws/s.md\n- Alpha rule. -- biblio/laws/a.md\n")
 	y := member(t, "y", "beta", header+"- Shared rule. -- biblio/laws/s.md\n")
-	os.MkdirAll(filepath.Dir(TemplatePath()), 0o755)
-	os.WriteFile(TemplatePath(), []byte("Linked: {projects}.\n"), 0o644)
 
 	change, err := Refresh([]project.Project{x, y})
 	if err != nil {
@@ -118,17 +101,18 @@ func TestRefreshWritesFilesAndReportsOnlyChangedLines(t *testing.T) {
 	if !strings.Contains(Laws("x"), "- In alpha: Alpha rule.") {
 		t.Errorf("laws.md = %q", Laws("x"))
 	}
-	if !strings.HasPrefix(Paragraph("x"), "Linked: alpha at `") {
-		t.Errorf("paragraph.md = %q", Paragraph("x"))
-	}
 	var sources map[string]string
 	data, _ := os.ReadFile(filepath.Join(Dir("x"), SourcesFile))
 	if err := json.Unmarshal(data, &sources); err != nil || len(sources) != 2 {
 		t.Errorf("sources.json = %s, %v", data, err)
 	}
 
+	os.WriteFile(filepath.Join(Dir("x"), retiredParagraphFile), []byte("Linked: alpha.\n"), 0o644)
 	if change, _ := Refresh([]project.Project{x, y}); !change.Empty() {
 		t.Errorf("an unchanged refresh reports %+v", change)
+	}
+	if _, err := os.Stat(filepath.Join(Dir("x"), retiredParagraphFile)); !os.IsNotExist(err) {
+		t.Errorf("the retired paragraph.md survived a refresh: %v", err)
 	}
 
 	os.WriteFile(filepath.Join(y.Path, "biblio", "laws", "summary.md"), []byte(header+"- Shared rule. -- biblio/laws/s.md\n- Beta rule. -- biblio/laws/b.md\n"), 0o644)

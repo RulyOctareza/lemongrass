@@ -14,7 +14,7 @@ import (
 )
 
 // A tab is a group tab when its launch project is in a sibling group. Every new group tab launches at the anchor,
-// while a tab kept from a sibling at link launched there; both read the group's compiled laws and paragraph.
+// while a tab kept from a sibling at link launched there; both read the group's compiled laws.
 
 // The approved write tip (biblio sibling-projects notes, Guidance wording): %[1]s is the written project, %[2]s the
 // working one.
@@ -35,40 +35,70 @@ func projectLaws(projectPath string) string {
 	return lawsSummary(projectPath)
 }
 
-// withGroupParagraph inserts the group's paragraph at the end of the orientation's "Where you are" section, where
-// the app puts it for Claude and Codex, for an Antigravity tab of a group. Other tabs get the text unchanged.
-func withGroupParagraph(orientation, projectPath string) string {
-	if orientation == "" {
-		return orientation
+// groupStartLine tells a group tab at every start which project it works on and which one the human is on. The
+// focus note fires only when the human moves, so a tab opened or resumed after the move would otherwise not know.
+// Empty for a session outside a lemongrass tab or a project in no group.
+func groupStartLine(store *session.Store, tab, projectPath string) string {
+	if tab == "" {
+		return ""
 	}
-	p, err := project.Resolve(projectPath)
+	launch, err := project.Resolve(projectPath)
 	if err != nil {
-		return orientation
+		return ""
 	}
-	anchor, _, ok := project.Group(p)
+	anchor, members, ok := project.Group(launch)
 	if !ok {
-		return orientation
+		return ""
 	}
-	paragraph := grouplaws.Paragraph(anchor.ID)
-	if paragraph == "" {
-		return orientation
+	working := launch
+	if id, ok, err := store.WorkingProject(tab); err == nil && ok {
+		working = memberOr(members, id, launch)
 	}
-	return insertInSection(orientation, "## Where you are", paragraph)
+	focus := memberOr(members, humanFocus(anchor), anchor)
+	if focus.ID == working.ID {
+		return session.FormatGroupStart(working.Name, working.Path, len(members)-1, "", "")
+	}
+	return session.FormatGroupStart(working.Name, working.Path, len(members)-1, focus.Name, focus.Path)
 }
 
-// insertInSection puts paragraph after the last paragraph of the section headed by heading, before the next heading.
-func insertInSection(text, heading, paragraph string) string {
-	start := strings.Index(text, heading+"\n")
-	if start < 0 {
-		return text
+func memberOr(members []project.Project, id string, fallback project.Project) project.Project {
+	for _, m := range members {
+		if m.ID == id {
+			return m
+		}
 	}
-	bodyStart := start + len(heading) + 1
-	end := len(text)
-	if next := strings.Index(text[bodyStart:], "\n## "); next >= 0 {
-		end = bodyStart + next + 1
+	return fallback
+}
+
+// humanFocus is the id of the project the human is on, kept in the anchor's store; the anchor when nothing is
+// recorded or the store cannot be read.
+func humanFocus(anchor project.Project) string {
+	store, err := session.Open(session.DBPath(), anchor.ID)
+	if err != nil {
+		return anchor.ID
 	}
-	section := strings.TrimRight(text[bodyStart:end], "\n")
-	return text[:bodyStart] + section + "\n\n" + paragraph + "\n\n" + text[end:]
+	defer store.Close()
+	id, ok, err := store.GroupFocus()
+	if err != nil || !ok {
+		return anchor.ID
+	}
+	return id
+}
+
+// settleFocusNotes marks the tab's pending focus rows sent once the start line has named the human's project, so
+// the next prompt does not repeat what the line already said.
+func settleFocusNotes(store *session.Store, tab string) {
+	pending, err := store.SurfaceableForTab(tab)
+	if err != nil {
+		return
+	}
+	var ids []int64
+	for _, e := range pending.Events {
+		if e.Source == session.SourceFocus {
+			ids = append(ids, e.RowID)
+		}
+	}
+	store.MarkNotificationsSent(ids)
 }
 
 // workingProjectNote names the tab's working project after a compaction, when it is not the launch project.

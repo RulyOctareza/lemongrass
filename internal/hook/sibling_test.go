@@ -38,7 +38,6 @@ func siblingGroup(t *testing.T, linked bool) (project.Project, project.Project, 
 			t.Fatal(err)
 		}
 		os.MkdirAll(filepath.Join(home, ".lemongrass", "orientation"), 0o755)
-		os.WriteFile(grouplaws.TemplatePath(), []byte("This project is linked with sibling projects: {projects}.\n"), 0o644)
 		if _, err := grouplaws.Refresh([]project.Project{out[0], out[1]}); err != nil {
 			t.Fatal(err)
 		}
@@ -152,18 +151,20 @@ func TestSessionStartAfterCompactionNamesTheWorkingProject(t *testing.T) {
 	}
 }
 
-func TestAgySessionStartCarriesGroupParagraphAndLaws(t *testing.T) {
+func TestAgySessionStartCarriesGroupLawsAndTheStartLine(t *testing.T) {
 	x, y, store, home := siblingGroup(t, true)
 	orientation := "# Orientation\n\n## Where you are\n\nYou run in a tab.\n\n## What reaches you\n\nHooks.\n"
 	os.WriteFile(filepath.Join(home, ".lemongrass", "orientation", "agy-tab.md"), []byte(orientation), 0o644)
 	payload := hookEvent{SessionID: "s1", TabID: siblingTab, Vendor: "agy", PreserveSessionState: true}
 	got := contextOf(hookSessionStart(store, payload, x.Path))
-	wantParagraph := "You run in a tab.\n\nThis project is linked with sibling projects: " + x.Name + " at `" + x.Path + "`, where every tab of the group starts, and " + y.Name + " at `" + y.Path + "`.\n\n## What reaches you"
-	if !strings.Contains(got, wantParagraph) {
-		t.Errorf("agy orientation = %q, want the paragraph at the end of Where you are", got)
+	if !strings.HasPrefix(got, strings.TrimSpace(orientation)+"\n\n") {
+		t.Errorf("agy orientation = %q, want it unchanged", got)
 	}
 	if !strings.Contains(got, "In "+y.Name+": Beta rule.") || !strings.Contains(got, "# Group laws summary") {
 		t.Errorf("agy context lacks the group laws: %q", got)
+	}
+	if !strings.Contains(got, "[lg] Your working project is "+x.Name) {
+		t.Errorf("agy context lacks the start line: %q", got)
 	}
 }
 
@@ -177,7 +178,52 @@ func TestAgySessionStartOutsideAGroupIsUnchanged(t *testing.T) {
 	if !strings.HasPrefix(got, strings.TrimSpace(orientation)+"\n\n- Alpha rule.") {
 		t.Errorf("context outside a group = %q, want the orientation then the project's own laws", got)
 	}
-	if withGroupParagraph(orientation, x.Path) != orientation {
-		t.Error("a tab outside a group got different orientation bytes")
+	if strings.Contains(got, "working project") {
+		t.Errorf("a tab outside a group got the start line: %q", got)
+	}
+}
+
+func TestSessionStartNamesTheHumansProject(t *testing.T) {
+	x, y, store, _ := siblingGroup(t, true)
+	payload := hookEvent{SessionID: "s1", TabID: siblingTab, Vendor: "claude", SessionSource: "startup"}
+	here := "[lg] Your working project is " + x.Name + " at `" + x.Path + "`, which has 1 sibling project, listed by `lgrass project`. The human is on this project too, so any biblio or path they refer to is in it. Run `lgrass project switch <name>` before you work in a sibling."
+	if got := contextOf(hookSessionStart(store, payload, x.Path)); !strings.Contains(got, here) {
+		t.Errorf("start context = %q, want %q", got, here)
+	}
+
+	store.SetGroupFocus(y.ID)
+	ref := session.FocusChange{From: x.ID, To: y.ID, Name: y.Name}.Ref()
+	store.InsertTabNotices(session.SourceFocus, []string{siblingTab}, func(string) (string, bool) { return ref, true })
+	elsewhere := "[lg] Your working project is " + x.Name + " at `" + x.Path + "`, which has 1 sibling project, listed by `lgrass project`. The human is on the project " + y.Name + " at `" + y.Path + "`, so any biblio or path they refer to is in that project. Run `lgrass project switch <name>` before you work in a sibling."
+	got := contextOf(hookSessionStart(store, payload, x.Path))
+	if !strings.Contains(got, elsewhere) {
+		t.Errorf("start context = %q, want %q", got, elsewhere)
+	}
+	if line, reminder := strings.Index(got, elsewhere), strings.Index(got, "lgrass how work"); reminder >= 0 && line > reminder {
+		t.Error("the start line comes after the how reminder")
+	}
+	if got := contextOf(hookUserPromptSubmit(store, payload)); strings.Contains(got, "switched") {
+		t.Errorf("the focus note repeated what the start line said: %q", got)
+	}
+
+	store.SetWorkingProject(siblingTab, y.ID)
+	onY := "[lg] Your working project is " + y.Name + " at `" + y.Path + "`, which has 1 sibling project"
+	if got := contextOf(hookSessionStart(store, payload, x.Path)); !strings.Contains(got, onY) || !strings.Contains(got, "on this project too") {
+		t.Errorf("start context on the sibling = %q", got)
+	}
+}
+
+func TestSessionStartLineNeedsATab(t *testing.T) {
+	x, _, store, _ := siblingGroup(t, true)
+	payload := hookEvent{SessionID: "s1", Vendor: "claude", SessionSource: "startup"}
+	if got := contextOf(hookSessionStart(store, payload, x.Path)); strings.Contains(got, "working project") {
+		t.Errorf("a session outside a tab got the start line: %q", got)
+	}
+}
+
+func TestGroupStartCountsSiblings(t *testing.T) {
+	got := session.FormatGroupStart("app", "/p/app", 10, "", "")
+	if !strings.Contains(got, "which has 10 sibling projects, listed by") {
+		t.Errorf("ten siblings = %q", got)
 	}
 }

@@ -82,7 +82,7 @@ func runProject(tab, launchDir string, args []string) (string, error) {
 	}
 }
 
-// projectList names the anchor with the orientation paragraph's own phrase, since the model never needs the word.
+// projectList names the anchor by where every tab of the group starts, since the model never needs the word.
 func projectList(g projectGroup, tab string) string {
 	if !g.grouped {
 		return fmt.Sprintf("%s (`%s`) is not linked with any sibling project.\n", g.launch.Name, g.launch.Path)

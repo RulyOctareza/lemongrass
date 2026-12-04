@@ -50,8 +50,7 @@ function projectLaws(cwd?: string): string | undefined {
 }
 
 interface GroupPrompt {
-  paragraph: string
-  laws?: string
+  laws: string
   // The value of GROUP_LAWS_IN_PROMPT_ENV, read from the sources lgrassd wrote with laws.md so it always matches
   // the laws that went into the prompt.
   sources?: string
@@ -78,7 +77,8 @@ function samePath(a: string, b: string): boolean {
 }
 
 // lgrassd writes a group's files under groups/<anchor-id>/ on link and removes the folder when the anchor has no
-// sibling left, so a present paragraph is what makes a launch folder a group member.
+// sibling left. Only the compiled laws reach the prompt; which project the human is on changes while a tab runs, so
+// the SessionStart hook says it, and a group with no laws launches like any other folder.
 function groupPrompt(home: string, cwd: string): GroupPrompt | undefined {
   let entries: RegistryEntry[]
   try {
@@ -95,11 +95,9 @@ function groupPrompt(home: string, cwd: string): GroupPrompt | undefined {
     typeof project.anchor === 'string' && project.anchor ? project.anchor : project.id
   if (!/^[A-Za-z0-9-]+$/.test(anchorId)) return undefined
   const dir = join(home, '.lemongrass', 'groups', anchorId)
-  const paragraph = readIfExists(join(dir, 'paragraph.md'))
-  if (paragraph === undefined || paragraph.trim() === '') return undefined
   const laws = readIfExists(join(dir, 'laws.md'))
-  if (laws === undefined || laws.trim() === '') return { paragraph }
-  return { paragraph, laws, sources: lawSources(readIfExists(join(dir, 'sources.json'))) }
+  if (laws === undefined || laws.trim() === '') return undefined
+  return { laws, sources: lawSources(readIfExists(join(dir, 'sources.json'))) }
 }
 
 function lawSources(raw: string | undefined): string | undefined {
@@ -116,17 +114,6 @@ function lawSources(raw: string | undefined): string | undefined {
   }
 }
 
-// The group paragraph closes the "Where you are" section, ahead of the next section heading.
-function withGroupParagraph(orientation: string, paragraph: string): string {
-  const text = paragraph.trim()
-  const section = orientation.search(/^## Where you are/m)
-  const rest = section < 0 ? -1 : orientation.slice(section + 1).search(/^## /m)
-  const next = rest < 0 ? -1 : section + 1 + rest
-  if (next < 0) return `${orientation.trimEnd()}\n\n${text}\n`
-  const head = orientation.slice(0, next).trimEnd()
-  return `${head}\n\n${text}\n\n${orientation.slice(next)}`
-}
-
 interface PromptParts {
   orientation: string
   laws?: string
@@ -134,19 +121,18 @@ interface PromptParts {
   env: Record<string, string>
 }
 
-// The orientation and laws a launch folder gets: a group member's carries the group paragraph and the group laws
-// in place of its own summary, and a file name of its own, so a tab outside any group keeps today's file and bytes.
+// The orientation and laws a launch folder gets: a group member's carries the group laws in place of its own summary,
+// and a file name of its own, so a tab outside any group keeps today's file and bytes.
 function promptParts(orientation: string, home: string, cwd?: string): PromptParts {
   const group = cwd ? groupPrompt(home, cwd) : undefined
   if (!group) {
     const laws = projectLaws(cwd)
     return { orientation, laws, nameTag: '', env: laws ? { [LAWS_IN_PROMPT_ENV]: '1' } : {} }
   }
-  const env: Record<string, string> = {}
-  if (group.laws) env[LAWS_IN_PROMPT_ENV] = '1'
-  if (group.laws && group.sources) env[GROUP_LAWS_IN_PROMPT_ENV] = group.sources
+  const env: Record<string, string> = { [LAWS_IN_PROMPT_ENV]: '1' }
+  if (group.sources) env[GROUP_LAWS_IN_PROMPT_ENV] = group.sources
   return {
-    orientation: withGroupParagraph(orientation, group.paragraph),
+    orientation,
     laws: group.laws,
     nameTag: 'group-',
     env

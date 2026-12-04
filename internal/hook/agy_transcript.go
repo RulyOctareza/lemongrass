@@ -155,12 +155,16 @@ func agyCompactionContext(store *session.Store, payload hookEvent) ([]string, bo
 	if projectDir == "" {
 		projectDir = payload.Cwd
 	}
-	parts := []string{withGroupParagraph(agyOrientation(store, payload.TabID), projectDir), projectLaws(projectDir)}
+	parts := []string{agyOrientation(store, payload.TabID), projectLaws(projectDir)}
 	if payload.SessionID != "" {
 		store.ClearLawsRead(payload.SessionID)
 	}
 	if note := workingProjectNote(store, payload.TabID); note != "" {
 		parts = append(parts, note)
+	}
+	if line := groupStartLine(store, payload.TabID, projectDir); line != "" {
+		parts = append(parts, line)
+		settleFocusNotes(store, payload.TabID)
 	}
 	return parts, true
 }

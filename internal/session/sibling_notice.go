@@ -26,6 +26,31 @@ const (
 // The approved switch note (biblio sibling-projects notes, Guidance wording); %[1]s is the project's name.
 const focusNoteText = "The human switched to %[1]s in the app. A request that names no project is about %[1]s. Run `lgrass project switch %[1]s` before you work there."
 
+// The approved start line of a group tab (biblio sibling-start-context). Projects are always named as a project with
+// a path, so a project called lemongrass is never read as the app the orientation introduces.
+const (
+	// %[1]s is the working project's name, %[2]s its path, %[3]s the sibling count with its noun.
+	groupStartText = "Your working project is %[1]s at `%[2]s`, which has %[3]s, listed by `lgrass project`."
+	// %[1]s is the human's project's name, %[2]s its path.
+	groupStartFocusText     = "The human is on the project %[1]s at `%[2]s`, so any biblio or path they refer to is in that project."
+	groupStartFocusHereText = "The human is on this project too, so any biblio or path they refer to is in it."
+	groupStartSwitchText    = "Run `lgrass project switch <name>` before you work in a sibling."
+)
+
+// FormatGroupStart is the line every start of a group tab carries: where it works, how many siblings it has, and
+// which project the human is on. focusName is empty when the human is on the working project.
+func FormatGroupStart(workingName, workingPath string, siblings int, focusName, focusPath string) string {
+	count := fmt.Sprintf("%d sibling projects", siblings)
+	if siblings == 1 {
+		count = "1 sibling project"
+	}
+	focus := groupStartFocusHereText
+	if focusName != "" {
+		focus = fmt.Sprintf(groupStartFocusText, focusName, focusPath)
+	}
+	return Prefix + " " + fmt.Sprintf(groupStartText, workingName, workingPath, count) + " " + focus + " " + groupStartSwitchText
+}
+
 // Pending the human's approval: each is one constant so the approved wording drops in unchanged.
 const (
 	lawsChangeText     = "the laws of the linked projects changed."

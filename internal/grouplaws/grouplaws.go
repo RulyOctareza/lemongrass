@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-// Package grouplaws compiles one laws summary for a sibling group from each member's biblio/laws/summary.md, and
-// keeps it with the group's orientation paragraph under the lemongrass home. Every project's own summary stays the
-// source and is never written; the group folder is a compiled copy the app puts in group tabs' system prompt.
+// Package grouplaws compiles one laws summary for a sibling group from each member's biblio/laws/summary.md and
+// keeps it under the lemongrass home. Every project's own summary stays the source and is never written; the group
+// folder is a compiled copy the app puts in group tabs' system prompt.
 package grouplaws
 
 import (
@@ -24,13 +24,10 @@ import (
 )
 
 const (
-	LawsFile      = "laws.md"
-	SourcesFile   = "sources.json"
-	ParagraphFile = "paragraph.md"
-	// TemplateFile is the paragraph's source, installed by lgrassconf beside the orientation files.
-	TemplateFile = "group.md"
-	// projectsMarker is replaced in the template by the group's names and paths.
-	projectsMarker = "{projects}"
+	LawsFile    = "laws.md"
+	SourcesFile = "sources.json"
+	// retiredParagraphFile held the group's orientation paragraph, now a SessionStart line; a refresh deletes it.
+	retiredParagraphFile = "paragraph.md"
 )
 
 // Pending the human's approval: each is one constant so the approved wording drops in unchanged.
@@ -40,19 +37,11 @@ const (
 	lawsIntro = "One line per law of the linked projects %s. A line that names a project applies to work in that project; a line that names none applies in every project of the group. Open the linked file only when the line is not enough."
 	// %s is a project name.
 	scopePrefix = "In %s: "
-	// %[1]s is a name, %[2]s its path; the anchor's clause names where every tab starts.
-	anchorClause  = "%[1]s at `%[2]s`, where every tab of the group starts"
-	siblingClause = "%[1]s at `%[2]s`"
 )
 
 // Dir is the folder of the group anchored at anchorID.
 func Dir(anchorID string) string {
 	return filepath.Join(config.Dir(), "groups", anchorID)
-}
-
-// TemplatePath is where lgrassconf installs the paragraph template.
-func TemplatePath() string {
-	return filepath.Join(config.Dir(), "orientation", TemplateFile)
 }
 
 // A law line of one project's summary: the rule as written and the pointer to its file, absolute.
@@ -206,28 +195,6 @@ func joinList(items []string) string {
 	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
 }
 
-// RenderParagraph fills the template's projects marker: the anchor's clause, then each sibling. One sibling reads as
-// the approved paragraph does ("X at /x, where every tab of the group starts, and Y at /y").
-func RenderParagraph(template string, members []project.Project) string {
-	if len(members) == 0 {
-		return ""
-	}
-	clauses := []string{fmt.Sprintf(anchorClause, members[0].Name, members[0].Path)}
-	for _, p := range members[1:] {
-		clauses = append(clauses, fmt.Sprintf(siblingClause, p.Name, p.Path))
-	}
-	list := clauses[0]
-	if len(clauses) > 1 {
-		rest := clauses[1:]
-		last := rest[len(rest)-1]
-		if len(rest) > 1 {
-			list += ", " + strings.Join(rest[:len(rest)-1], ", ")
-		}
-		list += ", and " + last
-	}
-	return strings.Replace(template, projectsMarker, list, 1)
-}
-
 // Change is what Refresh changed in the laws text, as whole lines.
 type Change struct {
 	Added   []string
@@ -273,7 +240,7 @@ func lawLines(text string) map[string]bool {
 
 // Refresh recompiles the group of anchor and members (anchor first) and writes its files when their bytes differ.
 // The change is measured against the laws.md on disk, or, for a new group, against the anchor's laws alone, which
-// is what the anchor's running tabs hold. A missing template leaves the paragraph out until a later refresh.
+// is what the anchor's running tabs hold.
 func Refresh(members []project.Project) (Change, error) {
 	if len(members) == 0 {
 		return Change{}, errors.New("grouplaws: a group needs an anchor")
@@ -314,11 +281,8 @@ func Refresh(members []project.Project) (Change, error) {
 	if err := writeIfChanged(filepath.Join(dir, SourcesFile), append(sources, '\n')); err != nil {
 		return Change{}, err
 	}
-	if template, err := os.ReadFile(TemplatePath()); err == nil {
-		paragraph := RenderParagraph(strings.TrimSpace(string(template)), members) + "\n"
-		if err := writeIfChanged(filepath.Join(dir, ParagraphFile), []byte(paragraph)); err != nil {
-			return Change{}, err
-		}
+	if err := os.Remove(filepath.Join(dir, retiredParagraphFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return Change{}, err
 	}
 	return Diff(string(prev), compiled.Text), nil
 }
@@ -335,15 +299,6 @@ func Laws(anchorID string) string {
 		return ""
 	}
 	return string(data)
-}
-
-// Paragraph is the group's rendered orientation paragraph, empty when it was never rendered.
-func Paragraph(anchorID string) string {
-	data, err := os.ReadFile(filepath.Join(Dir(anchorID), ParagraphFile))
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(data))
 }
 
 // The app reads these files while it spawns a tab, so a write never shows it a half-written file.

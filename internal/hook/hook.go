@@ -159,7 +159,7 @@ func hookSessionStart(store *session.Store, payload hookEvent, projectPath strin
 
 	var parts []string
 	if payload.Vendor == "agy" && payload.TabID != "" {
-		parts = append(parts, withGroupParagraph(agyOrientation(store, payload.TabID), projectPath))
+		parts = append(parts, agyOrientation(store, payload.TabID))
 	}
 	if lawsNeeded(payload) {
 		if summary := projectLaws(projectPath); summary != "" {
@@ -173,6 +173,11 @@ func hookSessionStart(store *session.Store, payload hookEvent, projectPath strin
 	}
 	if payload.TabID != "" {
 		parts = append(parts, session.FormatPrefixNote())
+		// Ahead of the how reminder: a tab working for the human in a sibling switches before `lgrass how` reads it.
+		if line := groupStartLine(store, payload.TabID, projectPath); line != "" {
+			parts = append(parts, line)
+			settleFocusNotes(store, payload.TabID)
+		}
 		if hasBiblio(projectPath) {
 			parts = append(parts, session.FormatHowReminder())
 		}

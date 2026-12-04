@@ -127,6 +127,9 @@ func (k *keeper) reconcile() error {
 			errs = append(errs, err)
 		}
 	}
+	if err := os.Remove(filepath.Join(k.orientationDir(), retiredGroupTemplate)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		errs = append(errs, err)
+	}
 	for _, v := range vendors {
 		for _, name := range v.removedSkills() {
 			if err := removeLegacySkill(k.legacySkillDir(v, name)); err != nil {

@@ -179,7 +179,6 @@ test('a missing orientation file adds nothing', () => {
 })
 
 function groupHome(
-  paragraph: string,
   laws?: string,
   sources?: Record<string, string>
 ): { home: string; anchor: string; sibling: string; outside: string } {
@@ -201,21 +200,22 @@ function groupHome(
   )
   const dir = join(home, '.lemongrass', 'groups', 'a-1')
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'paragraph.md'), paragraph)
+  // A paragraph.md left by an older lgrassd never reaches the prompt.
+  writeFileSync(join(dir, 'paragraph.md'), 'group paragraph\n')
   if (laws !== undefined) writeFileSync(join(dir, 'laws.md'), laws)
   if (sources) writeFileSync(join(dir, 'sources.json'), JSON.stringify(sources))
   return { home, anchor, sibling, outside }
 }
 
-test('a group tab gets the group paragraph at the end of Where you are and the group laws', () => {
-  const { home, anchor } = groupHome('group paragraph\n', '# Group laws summary\n\n- both\n', {
+test('a group tab gets the group laws and no group paragraph', () => {
+  const { home, anchor } = groupHome('# Group laws summary\n\n- both\n', {
     'b-2': 'h2',
     'a-1': 'h1'
   })
   const launch = orientationLaunch('claude', 'tab', home, anchor)
   assert.equal(
     readFileSync(launch.args[1], 'utf8'),
-    '# Working inside lemongrass\n\n## Where you are\n\nwhere text\n\ngroup paragraph\n\n## What reaches you\n\nreach text\n\n# Group laws summary\n\n- both\n'
+    '# Working inside lemongrass\n\n## Where you are\n\nwhere text\n\n## What reaches you\n\nreach text\n\n# Group laws summary\n\n- both\n'
   )
   assert.deepEqual(launch.env, {
     LGRASS_LAWS_IN_PROMPT: '1',
@@ -224,7 +224,7 @@ test('a group tab gets the group paragraph at the end of Where you are and the g
 })
 
 test('two group tabs read one byte-identical file and a tab outside the group keeps its own', () => {
-  const { home, anchor, outside } = groupHome('group paragraph\n', '# Group laws summary\n')
+  const { home, anchor, outside } = groupHome('# Group laws summary\n')
   const before = orientationLaunch('claude', 'tab', homeWith('tab'), outside)
   const first = orientationLaunch('claude', 'tab', home, anchor).args[1]
   const second = orientationLaunch('claude', 'tab', home, anchor).args[1]
@@ -241,26 +241,22 @@ test('two group tabs read one byte-identical file and a tab outside the group ke
 })
 
 test('a sibling launch folder is a group member too', () => {
-  const { home, sibling } = groupHome('group paragraph\n', '# Group laws summary\n')
+  const { home, sibling } = groupHome('# Group laws summary\n')
   const text = readFileSync(orientationLaunch('claude', 'tab', home, sibling).args[1], 'utf8')
-  assert.match(text, /group paragraph/)
+  assert.match(text, /# Group laws summary/)
   assert.doesNotMatch(text, /sibling rule/)
 })
 
-test('a group with no compiled laws gets the paragraph and no laws flag', () => {
-  const { home, anchor } = groupHome('group paragraph\n')
+test('a group with no compiled laws launches like any other folder', () => {
+  const { home, anchor } = groupHome()
   const launch = orientationLaunch('claude', 'tab', home, anchor)
-  const text = readFileSync(launch.args[1], 'utf8')
-  assert.match(text, /group paragraph/)
-  assert.doesNotMatch(text, /anchor rule/)
-  assert.deepEqual(launch.env, {})
+  assert.doesNotMatch(launch.args[1], /group/)
+  assert.doesNotMatch(readFileSync(launch.args[1], 'utf8'), /group paragraph/)
+  assert.deepEqual(launch.env, { LGRASS_LAWS_IN_PROMPT: '1' })
 })
 
-test('a Codex group tab gets the paragraph and the group laws in its own instructions file', () => {
-  const { home, anchor, outside } = groupHome(
-    'group paragraph\n',
-    '# Group laws summary\n\n- both\n'
-  )
+test('a Codex group tab gets the group laws in its own instructions file', () => {
+  const { home, anchor, outside } = groupHome('# Group laws summary\n\n- both\n')
   writeFileSync(
     join(home, '.lemongrass', 'orientation', 'codex-tab.md'),
     '## Where you are\n\nwhere\n\n## Next\n\nnext\n'
@@ -270,9 +266,9 @@ test('a Codex group tab gets the paragraph and the group laws in its own instruc
   assert.equal(instructionsFile(orientationLaunch('codex', 'tab', home, anchor, [], codex)), first)
   assert.equal(
     readFileSync(first, 'utf8'),
-    'base of model-a\n\n## Where you are\n\nwhere\n\ngroup paragraph\n\n## Next\n\nnext\n\n# Group laws summary\n\n- both\n'
+    'base of model-a\n\n## Where you are\n\nwhere\n\n## Next\n\nnext\n\n# Group laws summary\n\n- both\n'
   )
   const plain = instructionsFile(orientationLaunch('codex', 'tab', home, outside, [], codex))
   assert.notEqual(plain, first)
-  assert.doesNotMatch(readFileSync(plain, 'utf8'), /group paragraph/)
+  assert.doesNotMatch(readFileSync(plain, 'utf8'), /Group laws summary/)
 })
