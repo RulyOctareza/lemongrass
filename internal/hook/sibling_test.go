@@ -227,3 +227,17 @@ func TestGroupStartCountsSiblings(t *testing.T) {
 		t.Errorf("ten siblings = %q", got)
 	}
 }
+
+func TestAgyResumeCarriesTheStartLine(t *testing.T) {
+	x, y, store, _ := siblingGroup(t, true)
+	store.SetGroupFocus(y.ID)
+	t.Setenv(agyResumedEnv, "resumed-launch")
+	payload := hookEvent{SessionID: "s1", TabID: siblingTab, Vendor: "agy", Cwd: x.Path}
+	got := contextOf(hookUserPromptSubmit(store, payload))
+	if !strings.Contains(got, "[lg] Your working project is "+x.Name) || !strings.Contains(got, "The human is on the project "+y.Name) {
+		t.Errorf("agy resume context = %q, want the start line", got)
+	}
+	if again := contextOf(hookUserPromptSubmit(store, payload)); strings.Contains(again, "Your working project") {
+		t.Error("the start line repeated within one launch")
+	}
+}

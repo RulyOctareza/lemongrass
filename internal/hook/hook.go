@@ -386,9 +386,9 @@ func hookUserPromptSubmit(store *session.Store, payload hookEvent) hookResult {
 		parts = append(parts, compaction...)
 		if !payload.Continuation {
 			recordPromptTabSession(store, payload)
-			laws := agyResumeLaws(store, payload)
+			resumed := agyResumeContext(store, payload)
 			if !renewed {
-				parts = append(parts, laws)
+				parts = append(parts, resumed...)
 			}
 		}
 	} else {

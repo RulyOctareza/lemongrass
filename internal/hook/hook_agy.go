@@ -139,18 +139,24 @@ func agyOrientation(store *session.Store, tab string) string {
 	return strings.TrimSpace(string(data))
 }
 
-func agyResumeLaws(store *session.Store, payload hookEvent) string {
+func agyResumeContext(store *session.Store, payload hookEvent) []string {
 	token := os.Getenv(agyResumedEnv)
 	if token == "" || payload.TabID == "" {
-		return ""
+		return nil
 	}
 	mark := "agy-resume:" + token
 	marks, err := store.Marks(payload.TabID)
 	if err != nil || marks[mark] {
-		return ""
+		return nil
 	}
 	if err := store.MarkReady(payload.TabID, mark); err != nil {
-		return ""
+		return nil
 	}
-	return projectLaws(payload.Cwd)
+	// SessionStart does not fire on an Antigravity resume, so the group start line rides here as it does with the laws.
+	parts := []string{projectLaws(payload.Cwd)}
+	if line := groupStartLine(store, payload.TabID, payload.Cwd); line != "" {
+		parts = append(parts, line)
+		settleFocusNotes(store, payload.TabID)
+	}
+	return parts
 }
