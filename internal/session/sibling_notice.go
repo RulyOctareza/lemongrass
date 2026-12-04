@@ -26,29 +26,34 @@ const (
 // The approved switch note (biblio sibling-projects notes, Guidance wording); %[1]s is the project's name.
 const focusNoteText = "The human switched to %[1]s in the app. A request that names no project is about %[1]s. Run `lgrass project switch %[1]s` before you work there."
 
-// The approved start line of a group tab (biblio sibling-start-context). Projects are always named as a project with
-// a path, so a project called lemongrass is never read as the app the orientation introduces.
+// The approved start line of a group tab (biblio sibling-wording). Projects are always named as a project with a
+// path, so a project called lemongrass is never read as the app the orientation introduces. The human's project comes
+// last so "It" in the sibling sentence always means the working project, and is left out when it is the working
+// project, since then the tab has nothing to act on.
 const (
 	// %[1]s is the working project's name, %[2]s its path, %[3]s the sibling count with its noun.
-	groupStartText = "Your working project is %[1]s at `%[2]s`, which has %[3]s, listed by `lgrass project`."
+	groupStartText = "Your working project is %[1]s at `%[2]s`. It has %[3]s, listed by `lgrass project`."
 	// %[1]s is the human's project's name, %[2]s its path.
-	groupStartFocusText     = "The human is on the project %[1]s at `%[2]s`, so any biblio or path they refer to is in that project."
-	groupStartFocusHereText = "The human is on this project too, so any biblio or path they refer to is in it."
-	groupStartSwitchText    = "Run `lgrass project switch <name>` before you work in a sibling."
+	groupStartFocusText  = "The human is in the project %[1]s at `%[2]s`, so what they mention without naming a project is there."
+	groupStartSwitchText = "Run `lgrass project switch <name>` before you work in one."
 )
 
-// FormatGroupStart is the line every start of a group tab carries: where it works, how many siblings it has, and
-// which project the human is on. focusName is empty when the human is on the working project.
+// siblingMeaningText says siblings are the tab's to work on while not being coupled in code: without it a model reads
+// "sibling" as shared code, and once told otherwise it reads it as someone else's project.
+const siblingMeaningText = "Sibling projects are your responsibility too, even though they often share no code or access, so never assume one can use another's."
+
+// FormatGroupStart is the line every start of a group tab carries: where it works, how many siblings it has, what a
+// sibling is, and which project the human is on. focusName is empty when the human is on the working project.
 func FormatGroupStart(workingName, workingPath string, siblings int, focusName, focusPath string) string {
 	count := fmt.Sprintf("%d sibling projects", siblings)
 	if siblings == 1 {
 		count = "1 sibling project"
 	}
-	focus := groupStartFocusHereText
+	line := Prefix + " " + fmt.Sprintf(groupStartText, workingName, workingPath, count) + " " + siblingMeaningText + " " + groupStartSwitchText
 	if focusName != "" {
-		focus = fmt.Sprintf(groupStartFocusText, focusName, focusPath)
+		line += " " + fmt.Sprintf(groupStartFocusText, focusName, focusPath)
 	}
-	return Prefix + " " + fmt.Sprintf(groupStartText, workingName, workingPath, count) + " " + focus + " " + groupStartSwitchText
+	return line
 }
 
 // Pending the human's approval: each is one constant so the approved wording drops in unchanged.
@@ -56,7 +61,7 @@ const (
 	lawsChangeText     = "the laws of the linked projects changed."
 	lawsAddedText      = "New or changed:"
 	lawsRemovedText    = "Removed:"
-	linkNoteText       = "this project is now linked with %[1]s at `%[2]s`. Before you work in it, switch to it with `lgrass project switch %[1]s`. `lgrass project` lists the group."
+	linkNoteText       = "The project %[1]s at `%[2]s` is now a sibling of this project. " + siblingMeaningText + " Run `lgrass project switch %[1]s` before you work in it."
 	decoupleNoteText   = "%[1]s at `%[2]s` is no longer linked with this project, so you have no access to it any more."
 	decoupleResetText  = "Your working project is %s again."
 	compactionNoteText = "your working project is %[1]s (`%[2]s`), so `lgrass biblio`, `how` and `toolbox` act on %[1]s until you switch again."

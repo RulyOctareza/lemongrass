@@ -117,7 +117,7 @@ func TestLawsAndLinkNotesArriveAtToolCalls(t *testing.T) {
 		return session.ProjectNotice{Name: y.Name, Path: y.Path}.Ref(), true
 	})
 	got := strings.Join(notificationContext(store, siblingTab, false), "\n")
-	for _, want := range []string{"- In " + y.Name + ": Beta rule.", "linked with " + y.Name + " at `" + y.Path + "`"} {
+	for _, want := range []string{"- In " + y.Name + ": Beta rule.", "The project " + y.Name + " at `" + y.Path + "` is now a sibling of this project. Sibling projects are your responsibility too"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("tool call context %q lacks %q", got, want)
 		}
@@ -186,7 +186,7 @@ func TestAgySessionStartOutsideAGroupIsUnchanged(t *testing.T) {
 func TestSessionStartNamesTheHumansProject(t *testing.T) {
 	x, y, store, _ := siblingGroup(t, true)
 	payload := hookEvent{SessionID: "s1", TabID: siblingTab, Vendor: "claude", SessionSource: "startup"}
-	here := "[lg] Your working project is " + x.Name + " at `" + x.Path + "`, which has 1 sibling project, listed by `lgrass project`. The human is on this project too, so any biblio or path they refer to is in it. Run `lgrass project switch <name>` before you work in a sibling."
+	here := "[lg] Your working project is " + x.Name + " at `" + x.Path + "`. It has 1 sibling project, listed by `lgrass project`. Sibling projects are your responsibility too, even though they often share no code or access, so never assume one can use another's. Run `lgrass project switch <name>` before you work in one."
 	if got := contextOf(hookSessionStart(store, payload, x.Path)); !strings.Contains(got, here) {
 		t.Errorf("start context = %q, want %q", got, here)
 	}
@@ -194,7 +194,7 @@ func TestSessionStartNamesTheHumansProject(t *testing.T) {
 	store.SetGroupFocus(y.ID)
 	ref := session.FocusChange{From: x.ID, To: y.ID, Name: y.Name}.Ref()
 	store.InsertTabNotices(session.SourceFocus, []string{siblingTab}, func(string) (string, bool) { return ref, true })
-	elsewhere := "[lg] Your working project is " + x.Name + " at `" + x.Path + "`, which has 1 sibling project, listed by `lgrass project`. The human is on the project " + y.Name + " at `" + y.Path + "`, so any biblio or path they refer to is in that project. Run `lgrass project switch <name>` before you work in a sibling."
+	elsewhere := "[lg] Your working project is " + x.Name + " at `" + x.Path + "`. It has 1 sibling project, listed by `lgrass project`. Sibling projects are your responsibility too, even though they often share no code or access, so never assume one can use another's. Run `lgrass project switch <name>` before you work in one. The human is in the project " + y.Name + " at `" + y.Path + "`, so what they mention without naming a project is there."
 	got := contextOf(hookSessionStart(store, payload, x.Path))
 	if !strings.Contains(got, elsewhere) {
 		t.Errorf("start context = %q, want %q", got, elsewhere)
@@ -207,8 +207,8 @@ func TestSessionStartNamesTheHumansProject(t *testing.T) {
 	}
 
 	store.SetWorkingProject(siblingTab, y.ID)
-	onY := "[lg] Your working project is " + y.Name + " at `" + y.Path + "`, which has 1 sibling project"
-	if got := contextOf(hookSessionStart(store, payload, x.Path)); !strings.Contains(got, onY) || !strings.Contains(got, "on this project too") {
+	onY := "[lg] Your working project is " + y.Name + " at `" + y.Path + "`. It has 1 sibling project"
+	if got := contextOf(hookSessionStart(store, payload, x.Path)); !strings.Contains(got, onY) || strings.Contains(got, "The human is in") {
 		t.Errorf("start context on the sibling = %q", got)
 	}
 }
@@ -223,7 +223,7 @@ func TestSessionStartLineNeedsATab(t *testing.T) {
 
 func TestGroupStartCountsSiblings(t *testing.T) {
 	got := session.FormatGroupStart("app", "/p/app", 10, "", "")
-	if !strings.Contains(got, "which has 10 sibling projects, listed by") {
+	if !strings.Contains(got, "It has 10 sibling projects, listed by") {
 		t.Errorf("ten siblings = %q", got)
 	}
 }
@@ -234,7 +234,7 @@ func TestAgyResumeCarriesTheStartLine(t *testing.T) {
 	t.Setenv(agyResumedEnv, "resumed-launch")
 	payload := hookEvent{SessionID: "s1", TabID: siblingTab, Vendor: "agy", Cwd: x.Path}
 	got := contextOf(hookUserPromptSubmit(store, payload))
-	if !strings.Contains(got, "[lg] Your working project is "+x.Name) || !strings.Contains(got, "The human is on the project "+y.Name) {
+	if !strings.Contains(got, "[lg] Your working project is "+x.Name) || !strings.Contains(got, "The human is in the project "+y.Name) {
 		t.Errorf("agy resume context = %q, want the start line", got)
 	}
 	if again := contextOf(hookUserPromptSubmit(store, payload)); strings.Contains(again, "Your working project") {

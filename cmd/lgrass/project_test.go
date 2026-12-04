@@ -254,7 +254,7 @@ func TestLawsInGroupSummaryPromptAreNotPrinted(t *testing.T) {
 	}
 
 	writeFile(t, filepath.Join(f.sibling.Path, "biblio", "laws", "summary.md"), data+"- Rule two.\n")
-	out, _ = runProject("tab1", f.anchor.Path, []string{"switch", "beta"})
+	out, _ = runProject("tab1", f.anchor.Path, []string{"sibling", "beta"})
 	if !strings.Contains(out, "Rule two") {
 		t.Fatalf("laws changed since the prompt was compiled should print:\n%s", out)
 	}
@@ -356,5 +356,18 @@ func TestReadmeDescription(t *testing.T) {
 func TestGitLineOutsideARepo(t *testing.T) {
 	if got := gitLine(t.TempDir()); got != "Git: not a git repository." {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestSwitchToTheWorkingProjectSaysSoInOneLine(t *testing.T) {
+	f := newGroupFixture(t)
+	registerTab(t, f.anchor, "tab1", "claude", "s1")
+	out, err := runProject("tab1", f.anchor.Path, []string{"switch", "alpha"})
+	if err != nil || out != "You are already working on alpha.\n" {
+		t.Fatalf("switch to the working project = %q, %v", out, err)
+	}
+	runProject("tab1", f.anchor.Path, []string{"switch", "beta"})
+	if out, _ := runProject("tab1", f.anchor.Path, []string{"switch", "beta"}); out != "You are already working on beta.\n" {
+		t.Fatalf("second switch to beta = %q", out)
 	}
 }

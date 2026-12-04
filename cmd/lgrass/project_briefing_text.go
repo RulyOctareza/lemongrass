@@ -12,6 +12,7 @@ import (
 // any sentence here goes back to the human (biblio law orientation_changes_are_high_risk).
 
 const (
+	alreadyWorkingLine  = "You are already working on %s.\n"
 	switchedLine        = "You are now working on %[1]s (`%[2]s`), and `lgrass biblio`, `how` and `toolbox` act on %[1]s until you switch again."
 	siblingLine         = "%[1]s at `%[2]s`. You are still working on %[3]s; run `lgrass project switch %[1]s` before you work there."
 	siblingTablessLine  = "%[1]s at `%[2]s`."

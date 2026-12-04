@@ -155,6 +155,10 @@ func projectSwitch(g projectGroup, tab string, target project.Project) (string, 
 	if tab == "" {
 		return "", fmt.Errorf("lgrass project switch works only in a lemongrass tab; lgrass project sibling %s shows the same briefing", target.Name)
 	}
+	// A switch to the project the tab already works on changes nothing, so it gets one line, not the briefing again.
+	if target.ID == g.working.ID {
+		return fmt.Sprintf(alreadyWorkingLine, target.Name), nil
+	}
 	store, err := session.Open(session.DBPath(), g.launch.ID)
 	if err != nil {
 		return "", err
