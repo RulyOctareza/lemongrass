@@ -11,6 +11,7 @@ import { accountIsDeleted, accountsSettled } from './accounts'
 import { isResumableCommand, spawnArgs } from './shellAgents'
 import { appearance, terminalScheme } from './appearance'
 import { terminalFontReady, terminalLook } from './terminalLook'
+import { attachTerminalLinks } from './terminalLinks'
 import '@xterm/xterm/css/xterm.css'
 
 export { terminalFontReady }
@@ -203,6 +204,7 @@ function createSession(spec: ShellSpec): ShellSession {
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
+  attachTerminalLinks(term)
   const host = document.createElement('div')
   host.style.height = '100%'
   host.style.width = '100%'

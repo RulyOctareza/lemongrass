@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-import { app, shell, BrowserWindow } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -23,6 +23,7 @@ import { registerUpdateHandlers } from './updater'
 import { registerNotificationHandlers } from './notifications'
 import { registerDepsHandlers } from './deps'
 import { registerCreditsHandlers } from './credits'
+import { openWindowOpenUrl, registerExternalLinkHandlers } from './externalLinks'
 import { registerProjectHandlers } from './projects'
 import { registerProjectGroupHandlers } from './projectGroups'
 import { startProjectPurge } from './projectPurge'
@@ -108,7 +109,7 @@ function createWindow(): void {
   })
 
   win.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    void openWindowOpenUrl(details.url)
     return { action: 'deny' }
   })
 
@@ -152,6 +153,7 @@ app.whenReady().then(async () => {
   registerUpdateHandlers(() => mainWindow)
   registerDepsHandlers(lgrassdPath, () => mainWindow)
   registerCreditsHandlers()
+  registerExternalLinkHandlers()
   setTrustBinary(lgrassdPath)
   registerProjectHandlers(() => mainWindow)
   registerProjectGroupHandlers(lgrassdPath)

@@ -11,6 +11,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { appearance, terminalScheme } from '../appearance'
 import { terminalFontReady, terminalLook } from '../terminalLook'
+import { attachTerminalLinks } from '../terminalLinks'
 
 const props = withDefaults(
   defineProps<{
@@ -70,6 +71,7 @@ onMounted(async () => {
   })
   fit = new FitAddon()
   term.loadAddon(fit)
+  attachTerminalLinks(term)
   term.open(host.value)
   term.textarea?.setAttribute('aria-label', props.label)
   term.onData((data) => emit('data', data))

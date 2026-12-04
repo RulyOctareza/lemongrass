@@ -228,6 +228,10 @@ interface Api {
     list: () => Promise<CreditsResult>
     openChromiumLicenses: () => Promise<string>
   }
+  // Opens an http(s) URL in the OS default browser; main drops any other scheme.
+  links: {
+    openExternal: (url: string) => Promise<void>
+  }
   pty: {
     spawn: (opts: PtySpawnOptions) => Promise<{ id: string } | { error: string }>
     write: (id: string, data: string) => void

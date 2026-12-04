@@ -851,6 +851,10 @@ const credits = {
   openChromiumLicenses: (): Promise<string> => ipcRenderer.invoke('credits:openChromiumLicenses')
 }
 
+const links = {
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke('links:openExternal', url)
+}
+
 const ask = {
   count: (): Promise<AskCount> => ipcRenderer.invoke('ask:count'),
   list: (passphrase: string): Promise<Ask[]> => ipcRenderer.invoke('ask:list', passphrase),
@@ -927,6 +931,7 @@ const api = {
   update,
   deps,
   credits,
+  links,
   projects,
   workspaceLayouts,
   uiState,
