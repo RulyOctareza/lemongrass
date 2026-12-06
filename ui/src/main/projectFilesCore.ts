@@ -269,6 +269,41 @@ export function imagePath(root: string, relPath: string): string | null {
   }
 }
 
+// A path in terminal output is checked before it becomes a link, a row at a time, so a batch is
+// capped and a hover never turns into a long walk of the disk.
+export const EXISTING_MAX_PATHS = 64
+
+// Which of the project-relative paths name a file. A biblio/ path is checked inside biblio/, which
+// the project tree hides, since a link to it opens as a document tab; every other path keeps the
+// project tree's confinement.
+export function existingFiles(root: string, relPaths: string[]): string[] {
+  if (!Array.isArray(relPaths)) return []
+  let biblioRoot: string | null | undefined
+  const found: string[] = []
+  for (const relPath of relPaths.slice(0, EXISTING_MAX_PATHS)) {
+    if (typeof relPath !== 'string') continue
+    let target: string | null
+    if (relPath.startsWith('biblio/')) {
+      if (biblioRoot === undefined) {
+        try {
+          biblioRoot = realpathSync(join(root, 'biblio'))
+        } catch {
+          biblioRoot = null
+        }
+      }
+      target = biblioRoot && resolveReal(biblioRoot, relPath.slice('biblio/'.length))
+    } else {
+      target = resolveReal(root, relPath)
+    }
+    try {
+      if (target && statSync(target).isFile()) found.push(relPath)
+    } catch {
+      // Gone between the resolve and the stat.
+    }
+  }
+  return found
+}
+
 interface SearchCollector {
   paths: ProjectSearchResult['paths']
   truncated: boolean

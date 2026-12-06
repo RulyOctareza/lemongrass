@@ -24,11 +24,23 @@ import { AppButton, AppContextMenu, AppEmptyState, type MenuItem } from '@sankas
 import { heldThinkers } from '../thinkerHold'
 import { terminalScheme } from '../appearance'
 import { PATH_DRAG_MIME, isPathDrag, quotePath } from '../pathDrag'
+import { openSearchHit, type ProjectRef } from '../workspace'
+import { linkProjectsOf } from '../workingProjects'
+import {
+  clearPathLinkContext,
+  closePathChoice,
+  pathChoice,
+  setPathLinkContext,
+  type PathLinkContext
+} from '../terminalPathLinks'
 
 const props = defineProps<{
   spec: ShellSpec
   // False while the tab sits behind its pane's active tab.
   active: boolean
+  // The project a local shell tab launched in, which file paths in its output resolve from; a
+  // server terminal passes none, since the paths it prints are remote.
+  project?: ProjectRef
 }>()
 
 const containerEl = ref<HTMLDivElement>()
@@ -97,6 +109,41 @@ onMounted(() => {
   if (!held.value) void attach()
 })
 
+let pathLinks: PathLinkContext | undefined
+
+watch(
+  () => props.project?.id,
+  (launchId) => {
+    if (pathLinks) clearPathLinkContext(props.spec.id, pathLinks)
+    pathLinks = undefined
+    if (!launchId) return
+    pathLinks = {
+      projects: () => linkProjectsOf(props.spec.id, launchId),
+      open: (target) =>
+        openSearchHit({ id: target.project.id, path: target.project.path }, target.path, {
+          line: target.line
+        })
+    }
+    setPathLinkContext(props.spec.id, pathLinks)
+  },
+  { immediate: true }
+)
+
+const pathChoiceItems = computed<MenuItem[]>(() =>
+  pathChoice.tabId === props.spec.id
+    ? pathChoice.targets.map((target, i) => ({
+        key: String(i),
+        label: `${target.project.name}: ${target.path}`
+      }))
+    : []
+)
+
+function onPathChoice(key: string): void {
+  const target = pathChoice.targets[Number(key)]
+  closePathChoice()
+  if (target) pathLinks?.open(target)
+}
+
 watch(
   held,
   (isHeld) => {
@@ -116,6 +163,7 @@ watch(
 
 onBeforeUnmount(() => {
   unmounted = true
+  if (pathLinks) clearPathLinkContext(props.spec.id, pathLinks)
   resizeObserver?.disconnect()
 })
 </script>
@@ -164,6 +212,15 @@ onBeforeUnmount(() => {
         :items="menu.items"
         @select="onMenuSelect"
         @close="menu = null"
+      />
+      <!-- A path that exists in several projects of the group: which one to open. -->
+      <AppContextMenu
+        v-if="pathChoiceItems.length > 0"
+        :x="pathChoice.x"
+        :y="pathChoice.y"
+        :items="pathChoiceItems"
+        @select="onPathChoice"
+        @close="closePathChoice"
       />
     </Teleport>
   </div>

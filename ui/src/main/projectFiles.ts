@@ -11,6 +11,7 @@ import {
   createFile,
   createFolder,
   duplicateEntry,
+  existingFiles,
   imagePath,
   listDir,
   moveEntries,
@@ -201,6 +202,15 @@ export function registerProjectFileHandlers(getSender: () => WebContents | undef
       const root = realRoot(projectPath)
       if (!root || typeof query !== 'string') return { hits: [], truncated: false }
       return grepProject(root, query)
+    }
+  )
+
+  // Which candidate paths name a file, for links in terminal output.
+  ipcMain.handle(
+    'projectFiles:existing',
+    (_event, projectPath: string, paths: string[]): string[] => {
+      const root = realRoot(projectPath)
+      return root ? existingFiles(root, paths) : []
     }
   )
 

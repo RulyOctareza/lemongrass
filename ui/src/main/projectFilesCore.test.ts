@@ -23,6 +23,7 @@ import {
   createFile,
   createFolder,
   duplicateEntry,
+  existingFiles,
   imagePath,
   isSubsequence,
   isValidName,
@@ -226,4 +227,30 @@ test('create, rename, move, copy and duplicate stay inside the root', () => {
   assert.deepEqual(duplicateEntry(root, 'src'), { ok: true, path: 'src copy' })
   assert.ok(existsSync(join(root, 'src copy', 'a.ts')))
   assert.deepEqual(duplicateEntry(root, 'src/a.ts'), { ok: true, path: 'src/a copy.ts' })
+})
+
+test('existing files answers only files inside the project or its biblio', () => {
+  const outside = project({ 'secret.txt': 's' })
+  const root = project({
+    'src/a.ts': 'a',
+    'biblio/scratchpad/t/prd.md': 'p',
+    '.git/config': 'c'
+  })
+  symlinkSync(join(outside, 'secret.txt'), join(root, 'link.txt'))
+  assert.deepEqual(
+    existingFiles(root, [
+      'src/a.ts',
+      'src',
+      'src/missing.ts',
+      'biblio/scratchpad/t/prd.md',
+      'biblio/../src/a.ts',
+      'biblio/../../p1/secret.txt',
+      '../p1/secret.txt',
+      '/etc/passwd',
+      '.git/config',
+      'link.txt'
+    ]),
+    ['src/a.ts', 'biblio/scratchpad/t/prd.md']
+  )
+  assert.deepEqual(existingFiles(project({}), ['biblio/x.md']), [])
 })

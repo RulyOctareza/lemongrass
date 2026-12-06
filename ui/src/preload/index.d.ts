@@ -329,6 +329,8 @@ interface Api {
     grep: (projectPath: string, query: string) => Promise<ProjectTextResult>
     // The project root's prefix inside its repository, "sub/dir/", or "" at the root or outside git.
     gitPrefix: (projectPath: string) => Promise<string>
+    // Which of the project-relative paths name a file; biblio/ paths are checked inside biblio/.
+    existing: (projectPath: string, paths: string[]) => Promise<string[]>
     readFile: (projectPath: string, path: string) => Promise<ProjectFileResult | null>
     createFile: (projectPath: string, dir: string, name: string) => Promise<ProjectOpResult>
     createFolder: (projectPath: string, dir: string, name: string) => Promise<ProjectOpResult>

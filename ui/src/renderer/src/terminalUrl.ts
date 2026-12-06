@@ -26,6 +26,17 @@ export function bareHostUrls(line: string): UrlMatch[] {
   return [...line.matchAll(BARE_HOST_URL)].map((m) => ({ index: m.index, text: m[0] }))
 }
 
+// Where URLs of either kind sit in a row, as [start, end) offsets, so a path inside one is not
+// linked as a file.
+export function urlSpans(line: string): [number, number][] {
+  const spans: [number, number][] = []
+  for (const m of line.matchAll(new RegExp(SCHEMED_URL.source, 'gi'))) {
+    spans.push([m.index, m.index + m[0].length])
+  }
+  for (const m of bareHostUrls(line)) spans.push([m.index, m.index + m.text.length])
+  return spans
+}
+
 // What to open for a matched text: a bare host:port is a plain http dev server.
 export function webUrlOf(text: string): string {
   return /^https?:\/\//i.test(text) ? text : `http://${text}`

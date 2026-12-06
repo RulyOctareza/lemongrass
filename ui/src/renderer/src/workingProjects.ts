@@ -38,6 +38,17 @@ export function workingProjectOf(
   return project && { project, switched: switchedTo !== undefined && switchedTo !== launchId }
 }
 
+// Where a path a tab prints is looked for: the project it works on, then the one it launched in, then
+// the rest of its group.
+export function linkProjectsOf(tabId: string, launchId: string): Project[] {
+  const ordered = [
+    workingProjectOf(tabId, launchId)?.project,
+    projectsById[launchId],
+    ...(groupMembersOf(launchId) ?? [])
+  ]
+  return [...new Set(ordered.filter((project): project is Project => !!project))]
+}
+
 export async function refreshWorking(): Promise<void> {
   const ids = tabIdsOf()
   const next = ids.length > 0 ? await window.api.projects.working(ids).catch(() => ({})) : {}

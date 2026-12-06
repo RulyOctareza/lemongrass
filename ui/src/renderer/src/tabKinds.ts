@@ -89,6 +89,7 @@ const kinds: { [K in KindName]: TabKind<TabOf<K>> } = {
     keepLayout: (tab) => !shellSized[tab.id],
     bodyProps: (tab, ctx) => ({
       active: ctx.active,
+      project: ctx.project,
       spec: {
         id: tab.id,
         command: tab.command,

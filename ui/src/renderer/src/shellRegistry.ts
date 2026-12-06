@@ -204,7 +204,7 @@ function createSession(spec: ShellSpec): ShellSession {
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
-  attachTerminalLinks(term)
+  attachTerminalLinks(term, spec.id)
   const host = document.createElement('div')
   host.style.height = '100%'
   host.style.width = '100%'

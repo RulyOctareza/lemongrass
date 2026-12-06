@@ -349,6 +349,8 @@ const projectFiles = {
     ipcRenderer.invoke('projectFiles:grep', projectPath, query),
   gitPrefix: (projectPath: string): Promise<string> =>
     ipcRenderer.invoke('projectFiles:gitPrefix', projectPath),
+  existing: (projectPath: string, paths: string[]): Promise<string[]> =>
+    ipcRenderer.invoke('projectFiles:existing', projectPath, paths),
   readFile: (projectPath: string, path: string): Promise<ProjectFileResult | null> =>
     ipcRenderer.invoke('projectFiles:readFile', projectPath, path),
   createFile: (projectPath: string, dir: string, name: string): Promise<ProjectOpResult> =>
