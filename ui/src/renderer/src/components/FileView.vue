@@ -36,11 +36,11 @@ const props = defineProps<{
 
 const entry = computed(() => documentsOf(props.project.id)?.files[props.tab.path])
 
-const imageSrc = computed(() => {
+const mediaSrc = computed(() => {
   const query = new URLSearchParams({
     p: props.project.path,
     f: props.tab.path,
-    v: String(entry.value?.imageVersion ?? 0)
+    v: String(entry.value?.mediaVersion ?? 0)
   })
   return `project-file://project/?${query}`
 })
@@ -129,7 +129,7 @@ onMounted(() => void loadProjectFile(props.project, props.tab.path, true))
         v-else
         :entry="entry"
         :path="tab.path"
-        :image-src="imageSrc"
+        :media-src="mediaSrc"
         :alt="tab.path"
         :reveal="reveal"
         @revealed="onRevealed"
@@ -139,7 +139,7 @@ onMounted(() => void loadProjectFile(props.project, props.tab.path, true))
       v-else
       :entry="entry"
       :path="tab.path"
-      :image-src="imageSrc"
+      :media-src="mediaSrc"
       :alt="tab.path"
       :reveal="reveal"
       @revealed="onRevealed"

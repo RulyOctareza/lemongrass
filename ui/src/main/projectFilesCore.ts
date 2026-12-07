@@ -48,6 +48,11 @@ export const IMAGE_MIME: Record<string, string> = {
   '.gif': 'image/gif',
   '.webp': 'image/webp'
 }
+// Only what Chromium's player decodes, so a video kind never opens a player that cannot play it.
+export const VIDEO_MIME: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm'
+}
 export const SEARCH_MAX_MATCHES = 2000
 export const SEARCH_MAX_WALK = 100_000
 
@@ -238,6 +243,8 @@ export function readProjectFile(root: string, relPath: string): ProjectFileResul
     if (!info.isFile()) return null
     if (IMAGE_MIME[extname(target).toLowerCase()])
       return { kind: 'image', modifiedMs: info.mtimeMs }
+    if (VIDEO_MIME[extname(target).toLowerCase()])
+      return { kind: 'video', modifiedMs: info.mtimeMs }
     const head = Buffer.alloc(Math.min(info.size, BINARY_SNIFF_BYTES))
     const fd = openSync(target, 'r')
     try {
@@ -262,6 +269,17 @@ export function readProjectFile(root: string, relPath: string): ProjectFileResul
 export function imagePath(root: string, relPath: string): string | null {
   const target = resolveReal(root, relPath)
   if (!target || !IMAGE_MIME[extname(target).toLowerCase()]) return null
+  try {
+    return statSync(target).isFile() ? target : null
+  } catch {
+    return null
+  }
+}
+
+// The absolute path of a video the project-file:// scheme may serve, or null.
+export function mediaPath(root: string, relPath: string): string | null {
+  const target = resolveReal(root, relPath)
+  if (!target || !VIDEO_MIME[extname(target).toLowerCase()]) return null
   try {
     return statSync(target).isFile() ? target : null
   } catch {

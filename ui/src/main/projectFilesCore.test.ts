@@ -25,6 +25,7 @@ import {
   duplicateEntry,
   existingFiles,
   imagePath,
+  mediaPath,
   isSubsequence,
   isValidName,
   isWindowsInvalidName,
@@ -202,6 +203,23 @@ test('read kinds', () => {
   assert.equal(imagePath(root, 'a.txt'), null)
   writeFileSync(join(root, 'big.txt'), 'x'.repeat(2 * 1024 * 1024 + 1))
   assert.deepEqual(readProjectFile(root, 'big.txt'), { kind: 'tooLarge' })
+})
+
+test('videos read as their own kind and only they are served as media', () => {
+  const root = project({
+    'e/clip.mp4': 'a\0b',
+    'e/clip.WEBM': 'x',
+    'e/clip.mov': 'a\0b',
+    'c.png': 'x'
+  })
+  assert.equal(readProjectFile(root, 'e/clip.mp4')?.kind, 'video')
+  assert.equal(readProjectFile(root, 'e/clip.WEBM')?.kind, 'video')
+  assert.equal(readProjectFile(root, 'e/clip.mov')?.kind, 'binary')
+  assert.equal(mediaPath(root, 'e/clip.mp4'), join(root, 'e/clip.mp4'))
+  assert.equal(mediaPath(root, 'c.png'), null)
+  assert.equal(mediaPath(root, 'e/clip.mov'), null)
+  assert.equal(mediaPath(root, '../clip.mp4'), null)
+  assert.equal(mediaPath(root, 'e'), null)
 })
 
 test('create, rename, move, copy and duplicate stay inside the root', () => {

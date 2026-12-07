@@ -12,6 +12,8 @@ test('files map to a family by extension', () => {
   assert.equal(fileFamilyOf('style.SCSS'), 'style')
   assert.equal(fileFamilyOf('data.json'), 'data')
   assert.equal(fileFamilyOf('logo.png'), 'image')
+  assert.equal(fileFamilyOf('flow.MP4'), 'video')
+  assert.equal(fileFamilyOf('flow.webm'), 'video')
   assert.equal(fileFamilyOf('dist.tar'), 'archive')
   assert.equal(fileFamilyOf('notes.md'), 'doc')
   assert.equal(fileFamilyOf('run.sh'), 'shell')
@@ -44,7 +46,7 @@ test('special folders map to a family, others are plain', () => {
 })
 
 test('every icon colors through a token and has shapes', () => {
-  for (const name of ['a.ts', 'a.png', 'a.xyz', 'yarn.lock']) {
+  for (const name of ['a.ts', 'a.png', 'a.mp4', 'a.xyz', 'yarn.lock']) {
     const icon = fileIconOf(name)
     assert.match(icon.color, /^var\(--color-(icon-[a-z-]+|fg-muted)\)$/)
     assert.ok(icon.shapes.length > 0)

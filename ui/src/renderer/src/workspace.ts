@@ -56,7 +56,7 @@ export interface ProjectRef {
 }
 
 // Only markdown is rendered or edited; other scratchpad files open in a read-only viewer chosen by kind.
-export type DocKind = 'markdown' | 'text' | 'image' | 'binary' | 'tooLarge'
+export type DocKind = 'markdown' | 'text' | 'image' | 'video' | 'binary' | 'tooLarge'
 
 export interface DocEntry {
   kind: DocKind
@@ -64,8 +64,8 @@ export interface DocEntry {
   // Raw markdown for editable docs, raw text for a text file.
   content: string
   html: string
-  // The image's mtime, appended to its URL so a rewritten image is not served from cache.
-  imageVersion: number
+  // An image's or video's mtime, appended to its URL so a rewritten file is not served from cache.
+  mediaVersion: number
   status: 'loading' | 'ready' | 'missing'
   // Last content known to match disk, for editable docs -- lets flushDoc
   // tell an external write (another pane, a model) apart from its own echo.
@@ -452,7 +452,7 @@ async function loadDoc(project: ProjectRef, path: string, force = false): Promis
       editable,
       content: '',
       html: '',
-      imageVersion: 0,
+      mediaVersion: 0,
       status: 'loading',
       baseline: ''
     }
@@ -485,7 +485,7 @@ async function loadFile(project: ProjectRef, path: string): Promise<void> {
   }
   entry.kind = result.kind
   entry.content = result.kind === 'text' ? result.text : ''
-  entry.imageVersion = result.kind === 'image' ? result.modifiedMs : 0
+  entry.mediaVersion = result.kind === 'image' || result.kind === 'video' ? result.modifiedMs : 0
   entry.status = 'ready'
 }
 
@@ -862,7 +862,7 @@ export async function loadProjectFile(
       editable: false,
       content: '',
       html: '',
-      imageVersion: 0,
+      mediaVersion: 0,
       status: 'loading',
       baseline: ''
     }
@@ -876,7 +876,7 @@ export async function loadProjectFile(
   }
   entry.kind = result.kind
   entry.content = result.kind === 'text' ? result.text : ''
-  entry.imageVersion = result.kind === 'image' ? result.modifiedMs : 0
+  entry.mediaVersion = result.kind === 'image' || result.kind === 'video' ? result.modifiedMs : 0
   entry.status = 'ready'
 }
 

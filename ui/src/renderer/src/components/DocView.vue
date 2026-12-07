@@ -20,13 +20,15 @@ const props = defineProps<{
 
 const doc = computed(() => documentsOf(props.project.id)?.docs[props.tab.path])
 
-const imageSrc = computed(() => {
+// Images and videos come from separate schemes, since only the video one streams byte ranges.
+const mediaSrc = computed(() => {
   const query = new URLSearchParams({
     p: props.project.path,
     f: props.tab.path,
-    v: String(doc.value?.imageVersion ?? 0)
+    v: String(doc.value?.mediaVersion ?? 0)
   })
-  return `biblio-image://project/?${query}`
+  const scheme = doc.value?.kind === 'video' ? 'biblio-media' : 'biblio-image'
+  return `${scheme}://project/?${query}`
 })
 
 function edit(value: string): void {
@@ -68,7 +70,7 @@ function openLinked(path: string): void {
       v-else-if="doc.kind !== 'markdown'"
       :entry="doc"
       :path="tab.path"
-      :image-src="imageSrc"
+      :media-src="mediaSrc"
       :alt="tab.path"
     />
     <MarkdownReader v-else :html="doc.html" :doc-path="tab.path" :open="openLinked" />

@@ -23,7 +23,14 @@ import { PROJECT_FILE_SCHEME } from './projectFiles'
 import { byLatestActivity } from './biblioActivity'
 import { watchTree, type TreeWatch } from './biblioWatch'
 import { isBiblioCategory } from './biblioGuard'
-import { copyEntries, moveEntries, resolveEntries, toRelative } from './projectFilesCore'
+import {
+  copyEntries,
+  moveEntries,
+  resolveEntries,
+  toRelative,
+  VIDEO_MIME
+} from './projectFilesCore'
+import { mediaResponse } from './mediaFile'
 import type { BiblioOpsResult } from '../preload/types'
 
 const IMAGES_DIR = 'images'
@@ -31,6 +38,7 @@ const IMAGES_DIR = 'images'
 // reach through the path `lgrass thread read` prints, so the tree never shows it.
 const THREADS_DIR = 'threads'
 const IMAGE_SCHEME = 'biblio-image'
+const MEDIA_SCHEME = 'biblio-media'
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_TEXT_BYTES = 2 * 1024 * 1024
 const BINARY_SNIFF_BYTES = 8 * 1024
@@ -54,6 +62,7 @@ export interface BiblioNode {
 export type BiblioFileResult =
   | { kind: 'text'; text: string }
   | { kind: 'image'; modifiedMs: number }
+  | { kind: 'video'; modifiedMs: number }
   | { kind: 'binary' }
   | { kind: 'tooLarge' }
 
@@ -162,13 +171,18 @@ function resolveInBiblio(biblioRoot: string, relativePath: string): string | nul
 }
 
 // Must run before the app is ready. Electron honours only one registerSchemesAsPrivileged call,
-// so the explorer's project-file scheme is registered here too.
+// so the explorer's project-file scheme is registered here too. A scheme that serves video needs
+// `stream`, or the player cannot read a response body piece by piece to seek.
 export function registerBiblioImageScheme(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
     {
+      scheme: MEDIA_SCHEME,
+      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+    },
+    {
       scheme: PROJECT_FILE_SCHEME,
-      privileges: { standard: true, secure: true, supportFetchAPI: true }
+      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
     }
   ])
 }
@@ -189,6 +203,29 @@ function handleImageRequest(request: Request): Response | Promise<Response> {
     // Any tier may hold images, since read-only docs in books, laws and handovers render them too.
     if (!target || !isImageFile(target)) return new Response(null, { status: 403 })
     return net.fetch(pathToFileURL(realpathSync(target)).toString())
+  } catch {
+    return new Response(null, { status: 404 })
+  }
+}
+
+function videoMime(target: string): string | undefined {
+  return VIDEO_MIME[extname(target).toLowerCase()]
+}
+
+// Serves a video under scratchpad/, the one tier biblio:readFile opens a non-markdown file from.
+async function handleMediaRequest(request: Request): Promise<Response> {
+  try {
+    const params = new URL(request.url).searchParams
+    const projectPath = params.get('p')
+    const relativePath = params.get('f')
+    if (!projectPath || !relativePath) return new Response(null, { status: 400 })
+    const root = realpathSync(join(projectPath, 'biblio'))
+    const resolved = resolveInBiblio(root, relativePath)
+    const target = resolved ? realpathSync(resolved) : null
+    const mime = target ? videoMime(target) : undefined
+    if (!target || !mime || relative(root, target).split(sep)[0] !== 'scratchpad')
+      return new Response(null, { status: 403 })
+    return await mediaResponse(target, mime, request.headers.get('range'))
   } catch {
     return new Response(null, { status: 404 })
   }
@@ -315,6 +352,7 @@ function checkOps(
 
 export function registerBiblioHandlers(getSender: () => WebContents | undefined): void {
   protocol.handle(IMAGE_SCHEME, handleImageRequest)
+  protocol.handle(MEDIA_SCHEME, handleMediaRequest)
 
   ipcMain.handle('biblio:tree', (_event, projectPath: string): BiblioTree | null => {
     const biblioRoot = join(projectPath, 'biblio')
@@ -369,6 +407,7 @@ export function registerBiblioHandlers(getSender: () => WebContents | undefined)
         const stats = statSync(target)
         if (!stats.isFile()) return null
         if (isImageFile(target)) return { kind: 'image', modifiedMs: stats.mtimeMs }
+        if (videoMime(target)) return { kind: 'video', modifiedMs: stats.mtimeMs }
         const head = Buffer.alloc(Math.min(stats.size, BINARY_SNIFF_BYTES))
         const fd = openSync(target, 'r')
         try {

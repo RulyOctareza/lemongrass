@@ -37,10 +37,15 @@ const IMAGE: IconShape[] = [
   { tag: 'circle', attrs: { cx: 5, cy: 5.5, r: 1 } },
   path('M1.5 10l3.5-3 2.5 2 2-1.5 3 2.5')
 ]
+const VIDEO: IconShape[] = [
+  { tag: 'rect', attrs: { x: 1.5, y: 2.5, width: 11, height: 9, rx: 1 } },
+  path('M5.75 5.25v3.5L8.75 7z')
+]
 
 export const archiveIcon = ARCHIVE
 
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i
+const VIDEO_FILE = /\.(mp4|webm)$/i
 
 export function biblioDirShapes(path: string): IconShape[] {
   if (!path.includes('/') && CATEGORY[path]) return CATEGORY[path]
@@ -50,5 +55,6 @@ export function biblioDirShapes(path: string): IconShape[] {
 
 export function biblioFileShapes(name: string): IconShape[] {
   if (name.endsWith('.md')) return PAGE
-  return IMAGE_FILE.test(name) ? IMAGE : CODE_PAGE
+  if (IMAGE_FILE.test(name)) return IMAGE
+  return VIDEO_FILE.test(name) ? VIDEO : CODE_PAGE
 }

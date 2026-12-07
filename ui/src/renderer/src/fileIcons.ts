@@ -21,6 +21,7 @@ export type FileFamily =
   | 'config'
   | 'data'
   | 'image'
+  | 'video'
   | 'archive'
   | 'doc'
   | 'lock'
@@ -116,6 +117,7 @@ family('data', [
   'ndjson'
 ])
 family('image', ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'icns', 'tiff', 'avif'])
+family('video', ['mp4', 'webm', 'mov', 'mkv', 'm4v', 'avi'])
 family('archive', [
   'zip',
   'tar',
@@ -270,6 +272,7 @@ const GLYPHS: Record<FileFamily, IconShape[]> = {
     )
   ],
   image: [],
+  video: [],
   archive: [
     path('M7 5.5v.8M7 7.3v.8'),
     { tag: 'rect', attrs: { x: 6, y: 9, width: 2, height: 2.2, rx: 0.4 } }
@@ -288,6 +291,11 @@ const IMAGE: IconShape[] = [
   path('M1.5 10l3.5-3 2.5 2 2-1.5 3 2.5')
 ]
 
+const VIDEO: IconShape[] = [
+  { tag: 'rect', attrs: { x: 1.5, y: 2.5, width: 11, height: 9, rx: 1 } },
+  path('M5.75 5.25v3.5L8.75 7z')
+]
+
 const FOLDER_CLOSED: IconShape[] = [path('M1.5 3.5h4l1.5 2h5.5v6h-11z')]
 const FOLDER_OPEN: IconShape[] = [
   path('M1.5 11.5v-8h4l1.5 2h4.5v1.5'),
@@ -296,7 +304,7 @@ const FOLDER_OPEN: IconShape[] = [
 
 export function fileIconOf(name: string): FileIcon {
   const fam = fileFamilyOf(name)
-  const shapes = fam === 'image' ? IMAGE : [...PAGE, ...GLYPHS[fam]]
+  const shapes = fam === 'image' ? IMAGE : fam === 'video' ? VIDEO : [...PAGE, ...GLYPHS[fam]]
   // A plain file reads fg-muted itself rather than through a token aliased at the root, since an
   // alias resolves there and would miss a tinted row's muted redefinition.
   const color = fam === 'file' ? 'var(--color-fg-muted)' : `var(--color-icon-${fam})`

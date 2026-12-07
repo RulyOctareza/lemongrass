@@ -93,6 +93,7 @@ export type ImageFileResult =
 export type BiblioFileResult =
   | { kind: 'text'; text: string }
   | { kind: 'image'; modifiedMs: number }
+  | { kind: 'video'; modifiedMs: number }
   | { kind: 'binary' }
   | { kind: 'tooLarge' }
 

@@ -31,6 +31,7 @@
   --color-icon-config:     var(--color-gray-300);
   --color-icon-data:       oklch(0.80 0.10 75);
   --color-icon-image:      oklch(0.74 0.14 350);
+  --color-icon-video:      oklch(0.72 0.13 315);
   --color-icon-archive:    oklch(0.70 0.07 60);
   --color-icon-doc:        var(--color-gray-200);
   --color-icon-lock:       var(--color-gray-400);
@@ -76,6 +77,7 @@
   --color-icon-config:     #6E6E6E;
   --color-icon-data:       oklch(0.56 0.10 75);
   --color-icon-image:      oklch(0.55 0.16 350);
+  --color-icon-video:      oklch(0.53 0.15 315);
   --color-icon-archive:    oklch(0.50 0.07 60);
   --color-icon-doc:        #5A5A5A;
   --color-icon-lock:       #8A8A8A;
