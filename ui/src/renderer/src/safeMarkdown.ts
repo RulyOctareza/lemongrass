@@ -1,31 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-import { Marked } from 'marked'
+import { parseMarkdown } from './markdown/parse.ts'
+import { renderMarkdown } from './markdown/render.ts'
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
-
-const marked = new Marked({
-  gfm: true,
-  breaks: true,
-  renderer: {
-    html: ({ text }) => escapeHtml(text),
-    image: ({ href, text }) => `<span class="md-image">${escapeHtml(text || href)}</span>`,
-    link({ href, tokens }) {
-      const label = this.parser.parseInline(tokens)
-      return `<span class="md-link">${label} <span class="md-address">(${escapeHtml(href)})</span></span>`
-    }
-  }
-})
-
-// Renders model-written markdown without producing live HTML: raw HTML is shown as text, images are not loaded and links are not clickable.
+// Renders model-written markdown without producing live HTML: raw HTML, comments included, is
+// shown as text, images are not loaded and links are not clickable.
 export function renderSafeMarkdown(source: string): string {
-  return marked.parse(source, { async: false })
+  return renderMarkdown(parseMarkdown(source), { safe: true, breaks: true })
 }

@@ -76,3 +76,7 @@ test('ordinary structure is laid out', () => {
   assert.match(html, /line a<br>line b/)
   assert.match(html, /<code>code<\/code>/)
 })
+
+test('comments show as text rather than disappearing', () => {
+  assert.match(renderSafeMarkdown('a <!-- hidden? --> b'), /&lt;!-- hidden\? --&gt;/)
+})

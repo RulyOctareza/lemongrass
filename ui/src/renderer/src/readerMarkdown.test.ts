@@ -107,3 +107,35 @@ test('a project file resolves images through project-file against its own folder
     anchor: ''
   })
 })
+
+test('a mermaid fence becomes a placeholder holding its source as code', () => {
+  const html = render('```mermaid\nflowchart LR\n  a["x < y"] --> b\n```\n\n```js\nlet a\n```')
+  assert.match(
+    html,
+    /<div class="md-mermaid" data-source="flowchart LR\n {2}a\[&quot;x &lt; y&quot;\] --&gt; b">/
+  )
+  assert.match(
+    html,
+    /<pre><code>flowchart LR\n {2}a\[&quot;x &lt; y&quot;\] --&gt; b<\/code><\/pre><\/div>/
+  )
+  assert.equal(html.match(/md-mermaid/g)?.length, 1)
+  assert.match(html, /<code class="language-js">let a\n<\/code>/)
+})
+
+test('interactive task boxes carry their 0-based source line', () => {
+  const source = '# Plans\n\n- [ ] one\n- [x] two'
+  assert.doesNotMatch(render(source), /data-task-line/)
+  const html = renderReaderMarkdown(source, DOC, biblioImageUrl('/p'), { interactiveTasks: true })
+  assert.match(html, /<span class="md-check" data-task-line="2" role="img" aria-label="not done">/)
+  assert.match(
+    html,
+    /<span class="md-check checked" data-task-line="3" role="img" aria-label="done">/
+  )
+})
+
+test('raw HTML shows as text and comments are dropped', () => {
+  const html = render('<!-- claude -->\nkept\n<!-- end -->\n\n<details><summary>x</summary>')
+  assert.doesNotMatch(html, /claude|end|<details|<summary/)
+  assert.match(html, /<p>kept<\/p>/)
+  assert.match(html, /&lt;details&gt;&lt;summary&gt;x&lt;\/summary&gt;/)
+})

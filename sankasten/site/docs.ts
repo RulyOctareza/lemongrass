@@ -382,7 +382,13 @@ export const DOCS: Record<string, ComponentDoc> = {
         doc: 'Text size: --text-xs or --text-sm.'
       },
       { name: 'resize', type: "'vertical' | 'none'", default: "'vertical'", doc: '' },
-      { name: 'mono', type: 'boolean', default: 'false', doc: '' }
+      { name: 'mono', type: 'boolean', default: 'false', doc: '' },
+      {
+        name: 'bare',
+        type: 'boolean',
+        default: 'false',
+        doc: 'No border, radius or fill, for a textarea that is the whole surface of a bordered card.'
+      }
     ]
   },
   AppSwitcher: {

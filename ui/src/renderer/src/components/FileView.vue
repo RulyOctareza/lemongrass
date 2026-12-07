@@ -23,6 +23,7 @@ import {
   type ProjectRef
 } from '../workspace'
 import { projectImageUrl, renderReaderMarkdown } from '../readerMarkdown'
+import { isMermaidPath, mermaidFileMarkdown } from '../mermaidSource'
 import { clearLineReveal, lineRevealOf } from '../lineReveal'
 import type { WorkspaceTab } from '../../../preload/types'
 
@@ -44,22 +45,32 @@ const imageSrc = computed(() => {
   return `project-file://project/?${query}`
 })
 
-const isMarkdown = computed(() => isMarkdownPath(props.tab.path) && entry.value?.kind === 'text')
+const isDiagram = computed(() => isMermaidPath(props.tab.path) && entry.value?.kind === 'text')
+
+// A standalone diagram file gets the same Formatted and Source switch as markdown, drawn through
+// the markdown reader as one mermaid block.
+const isMarkdown = computed(
+  () =>
+    (isMarkdownPath(props.tab.path) || isMermaidPath(props.tab.path)) &&
+    entry.value?.kind === 'text'
+)
 
 const mode = computed<MarkdownMode>({
   get: () => markdownModes.get(props.tab.id) ?? 'formatted',
   set: (value) => markdownModes.set(props.tab.id, value)
 })
 
-const modeOptions: { value: MarkdownMode; label: string }[] = [
-  { value: 'formatted', label: 'Formatted' },
+const modeOptions = computed<{ value: MarkdownMode; label: string }[]>(() => [
+  { value: 'formatted', label: isDiagram.value ? 'Diagram' : 'Formatted' },
   { value: 'source', label: 'Source' }
-]
+])
 
 const html = computed(() =>
   isMarkdown.value && mode.value === 'formatted'
     ? renderReaderMarkdown(
-        entry.value?.content ?? '',
+        isDiagram.value
+          ? mermaidFileMarkdown(entry.value?.content ?? '')
+          : (entry.value?.content ?? ''),
         props.tab.path,
         projectImageUrl(props.project.path)
       )
@@ -106,7 +117,7 @@ onMounted(() => void loadProjectFile(props.project, props.tab.path, true))
     />
     <template v-else-if="isMarkdown">
       <div class="mode-bar">
-        <AppSegmented v-model="mode" :options="modeOptions" aria-label="Markdown view" />
+        <AppSegmented v-model="mode" :options="modeOptions" aria-label="File view" />
       </div>
       <MarkdownReader
         v-if="mode === 'formatted'"

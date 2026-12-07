@@ -14,6 +14,7 @@ The steps an agent follows for a kind of work live in `lgrass how`, embedded in 
 | `task handover` | Pause or hand over a task: the handover file, its whiteboard row and memory pointer, or a refusal when the work is finished or has no PRD. |
 | `task close` | Close a finished task: verify it is done, compare git with the stated facts, update the books and `toc.md`, archive, and sweep stale references. |
 | `write prd`, `write handover`, `write law`, `write book` (also `write chapter`), `write activities`, `write debug`, `write recon` | The exact format of each file under `biblio`, such as the PRD's closed headings, a handover and its whiteboard row, a law and its summary line, or where a book chapter goes and how a book is started, split, merged or renamed. The procedures above print the same text where they need it. |
+| `write diagram` | How to draw a diagram: Mermaid, which the app renders in its readers and editor, the diagram type for each kind of question, and where the diagram lives. The chapter rules point at it. |
 | `ask request` | How to ask the human with `lgrass ask`: the YAML for each type, the reason, and what each answer means. |
 | `keeper sweep` | Keep `biblio/` and the code in agreement: the structural drift it finds itself, then the checks that need reading. |
 | `leader create`, `leader addmember`, `thinker start`, `collaborator join` | Workgroup roles. |

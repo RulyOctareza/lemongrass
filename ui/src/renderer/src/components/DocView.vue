@@ -59,6 +59,7 @@ function openLinked(path: string): void {
         :model-value="doc.content"
         :project-path="project.path"
         :note-path="tab.path"
+        :open="openLinked"
         @update:model-value="edit"
       />
     </div>
@@ -87,11 +88,9 @@ function openLinked(path: string): void {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: var(--space-3) var(--space-4) var(--space-4);
 }
 
 .editor-wrap :deep(.markdown-editor) {
   flex: 1;
-  max-width: none;
 }
 </style>

@@ -39,7 +39,12 @@ interface Pkg {
 // Packages whose declared license is missing or not an SPDX expression, keyed name@version with
 // the license read from their license file. A new version drops out of this map on purpose, so
 // its license is looked at again.
-const EXCEPTIONS: Record<string, { license: string; reason: string }> = {}
+const EXCEPTIONS: Record<string, { license: string; reason: string }> = {
+  'khroma@2.1.0': {
+    license: 'MIT',
+    reason: 'Pulled in by mermaid; its package.json has no license field, its license file is MIT.'
+  }
+}
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repo = resolve(ui, '..')

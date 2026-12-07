@@ -83,6 +83,7 @@ var domains = map[string]map[string]action{
 		"activities": {summary: "The dated log beside every task: `lgrass how write activities`", run: titled("Writing activities.md", "write/activities.md")},
 		"book":       {summary: "The books and their toc: a chapter, and starting, splitting, merging or renaming a book: `lgrass how write book`", run: bookManual},
 		"debug":      {summary: "The file of a fault being chased: `lgrass how write debug`", run: titled("Writing debug.md", "write/debug.md")},
+		"diagram":    {summary: "A Mermaid diagram in a markdown file or a .mmd file: `lgrass how write diagram`", run: titled("Writing a diagram", "write/diagram.md")},
 		"handover":   {summary: "A handover file and its whiteboard row: `lgrass how write handover`", run: titled("Writing a handover", "write/handover.md", "write/tags.md")},
 		"law":        {summary: "A law the human approved, and its summary line: `lgrass how write law`", run: static("write/law.md")},
 		"prd":        {summary: "The plan of something being built: `lgrass how write prd`", run: titled("Writing prd.md", "write/prd-path.md", "write/prd.md")},

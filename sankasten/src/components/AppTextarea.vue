@@ -11,8 +11,11 @@ withDefaults(
     size?: 'sm' | 'md'
     resize?: 'vertical' | 'none'
     mono?: boolean
+    // No border, radius or fill, for a textarea that is the whole surface of a bordered card,
+    // such as an editor pane. Transparent, so a caller can draw behind the text.
+    bare?: boolean
   }>(),
-  { size: 'md', resize: 'vertical', mono: false }
+  { size: 'md', resize: 'vertical', mono: false, bare: false }
 )
 
 const model = defineModel<string>({ default: '' })
@@ -36,7 +39,8 @@ function onPointerDown(): void {
   )
 }
 
-defineExpose({ focus: () => element.value?.focus() })
+// `element` is for callers that drive the selection or scroll themselves, such as an editor.
+defineExpose({ focus: () => element.value?.focus(), element })
 </script>
 
 <template>
@@ -44,7 +48,10 @@ defineExpose({ focus: () => element.value?.focus() })
     ref="element"
     v-model="model"
     class="app-textarea"
-    :class="[`app-textarea--${size}`, { 'app-textarea--fixed': resize === 'none', mono }]"
+    :class="[
+      `app-textarea--${size}`,
+      { 'app-textarea--fixed': resize === 'none', 'app-textarea--bare': bare, mono }
+    ]"
     :style="height ? { height: `${height}px` } : undefined"
     @pointerdown="onPointerDown"
   />
@@ -91,6 +98,14 @@ defineExpose({ focus: () => element.value?.focus() })
 .app-textarea:focus {
   outline: none;
   border-color: var(--color-amber);
+}
+
+.app-textarea--bare,
+.app-textarea--bare:hover,
+.app-textarea--bare:focus {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
 }
 
 .app-textarea:disabled {

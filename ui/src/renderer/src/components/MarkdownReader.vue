@@ -2,8 +2,9 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { classifyReaderLink, headingAnchor } from '../readerMarkdown'
+import { onMounted, ref, watch } from 'vue'
+import { classifyReaderLink, headingAnchor, MERMAID_BLOCK } from '../readerMarkdown'
+import { appearance } from '../appearance'
 
 // Rendered markdown shown read-only, shared by biblio docs and project files. `docPath` is relative
 // to the root that `open` resolves paths against: biblio/ for a doc, the project for a file.
@@ -13,7 +14,36 @@ const props = defineProps<{
   open: (path: string) => void
 }>()
 
+// Only an editable preview listens: its HTML is rendered with interactive tasks, so a box carries
+// the source line it stands on and a click asks the editor to flip that line.
+const emit = defineEmits<{
+  'toggle-task': [line: number]
+}>()
+
 const reader = ref<HTMLElement | null>(null)
+
+type MermaidModule = typeof import('../mermaidDiagrams')
+let mermaidModule: MermaidModule | null = null
+
+// Mermaid loads only when a shown document has a diagram, and redraws them when the theme changes.
+// Once loaded it is called in the same tick, so a live preview that swaps its HTML gets cached
+// diagrams back before the next paint instead of flashing their source.
+function drawDiagrams(): void {
+  const body = reader.value
+  if (!body?.querySelector(`.${MERMAID_BLOCK}`)) return
+  if (mermaidModule) {
+    void mermaidModule.renderMermaidBlocks(body)
+    return
+  }
+  void import('../mermaidDiagrams').then((module) => {
+    mermaidModule = module
+    return module.renderMermaidBlocks(body)
+  })
+}
+
+onMounted(drawDiagrams)
+watch(() => props.html, drawDiagrams, { flush: 'post' })
+watch(() => appearance.scheme, drawDiagrams, { flush: 'post' })
 
 function scrollToAnchor(anchor: string): void {
   const body = reader.value
@@ -26,6 +56,12 @@ function scrollToAnchor(anchor: string): void {
 
 // An anchor rendered with v-html would otherwise navigate the whole app window away.
 function onClick(event: MouseEvent): void {
+  const box = (event.target as HTMLElement).closest<HTMLElement>('.md-check[data-task-line]')
+  if (box && event.type === 'click') {
+    event.preventDefault()
+    emit('toggle-task', Number(box.dataset.taskLine))
+    return
+  }
   const anchor = (event.target as HTMLElement).closest('a')
   if (!anchor) return
   event.preventDefault()
@@ -48,9 +84,12 @@ function onClick(event: MouseEvent): void {
 </template>
 
 <style scoped>
+/* Every markdown surface, read-only or a scratchpad preview, sits one step above the page on
+   --layer-card, so the content has a clear edge; its inset parts step back down to surface-0. */
 .reader {
   flex: 1;
   min-height: 0;
+  background: var(--layer-card);
   overflow-y: auto;
   will-change: scroll-position;
   padding: var(--space-4) var(--space-6);
@@ -140,7 +179,7 @@ function onClick(event: MouseEvent): void {
   margin-left: calc(-1 * var(--space-5));
   margin-right: var(--space-1);
   vertical-align: -2px;
-  background: var(--color-surface-1);
+  background: var(--layer-input);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   color: var(--color-on-fill);
@@ -150,6 +189,15 @@ function onClick(event: MouseEvent): void {
   opacity: 0;
 }
 
+.markdown-body :deep(.md-check[data-task-line]) {
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-default);
+}
+
+.markdown-body :deep(.md-check[data-task-line]:hover) {
+  border-color: var(--color-amber);
+}
+
 .markdown-body :deep(.md-check.checked) {
   background: var(--color-amber);
   border-color: var(--color-amber);
@@ -157,6 +205,35 @@ function onClick(event: MouseEvent): void {
 
 .markdown-body :deep(.md-check.checked svg) {
   opacity: 1;
+}
+
+.markdown-body :deep(.md-mermaid) {
+  margin-bottom: var(--space-4);
+}
+
+.markdown-body :deep(.md-mermaid-diagram) {
+  overflow-x: auto;
+  padding: var(--space-3);
+  background: var(--color-surface-0);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.markdown-body :deep(.md-mermaid-diagram svg) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.markdown-body :deep(.md-mermaid pre) {
+  margin-bottom: 0;
+}
+
+.markdown-body :deep(.md-mermaid-error) {
+  margin-top: var(--space-1);
+  color: var(--color-error);
+  font-size: var(--text-xs);
 }
 
 .markdown-body :deep(table) {
@@ -192,7 +269,7 @@ function onClick(event: MouseEvent): void {
 }
 
 .markdown-body :deep(tbody tr:nth-child(even)) {
-  background: var(--layer-card);
+  background: var(--color-surface-0);
 }
 
 .markdown-body :deep(img) {

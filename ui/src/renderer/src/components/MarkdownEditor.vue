@@ -1,23 +1,54 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
+<script lang="ts">
+type Mode = 'edit' | 'split' | 'preview'
+
+// The view an open scratchpad tab starts in: the last one picked in any tab this session.
+let docMode: Mode = 'split'
+</script>
+
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { Editor, EditorContent, Extension, Node, mergeAttributes } from '@tiptap/vue-3'
-import StarterKit from '@tiptap/starter-kit'
-import Image from '@tiptap/extension-image'
-import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
-import { TaskItem, TaskList } from '@tiptap/extension-list'
-import { Markdown } from 'tiptap-markdown'
-import { Find, findState, setFindQuery, stepFind } from '../editorFind'
-import { AppButton, AppIconButton, AppInput, type AppInputHandle } from '@sankasten'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import {
+  AppButton,
+  AppIconButton,
+  AppInput,
+  AppSegmented,
+  AppTextarea,
+  type AppInputHandle
+} from '@sankasten'
+import MarkdownReader from './MarkdownReader.vue'
+import { biblioImageUrl, renderReaderMarkdown, type ImageUrl } from '../readerMarkdown'
+import {
+  EditHistory,
+  enterInList,
+  findMatches,
+  indentLines,
+  insertImageAt,
+  insertTable,
+  lineFormat,
+  matchFrom,
+  toggleBold,
+  toggleCodeBlock,
+  toggleHeading,
+  toggleItalic,
+  toggleList,
+  toggleQuote,
+  toggleTaskAtLine,
+  type EditState
+} from '../markdown/edit'
 import { isAbsolutePath, lastSegment } from '../pathForm'
 import { isWindows } from '../platform'
 
+// The scratchpad editor edits the markdown source itself and shows it rendered beside or instead
+// of it. Nothing ever regenerates the source, so text the human did not touch is saved as it was.
 const props = defineProps<{
   modelValue: string
   projectPath?: string
   notePath?: string
+  // Opens a relative link clicked in the preview, given its path relative to biblio/.
+  open?: (path: string) => void
 }>()
 
 const emit = defineEmits<{
@@ -25,13 +56,298 @@ const emit = defineEmits<{
   'image-pending': [url: string, file: File]
 }>()
 
-const editor = shallowRef<Editor>()
+const PREVIEW_DELAY_MS = 150
+
+const modeOptions = computed<{ value: Mode; label: string }[]>(() =>
+  props.notePath
+    ? [
+        { value: 'edit', label: 'Edit' },
+        { value: 'split', label: 'Split' },
+        { value: 'preview', label: 'Preview' }
+      ]
+    : [
+        { value: 'edit', label: 'Edit' },
+        { value: 'preview', label: 'Preview' }
+      ]
+)
+const mode = ref<Mode>(props.notePath ? docMode : 'edit')
+watch(mode, (value) => {
+  if (props.notePath) docMode = value
+  if (value !== 'edit') flushPreview()
+})
+
+const text = ref(props.modelValue)
+// The last markdown this editor emitted or was given, so it emits only its own edits and never
+// echoes a value back to the store that sent it.
+let lastSynced = props.modelValue
+const history = new EditHistory()
+const caret = ref(0)
+
+const source = ref<InstanceType<typeof AppTextarea> | null>(null)
+const backdrop = ref<HTMLElement | null>(null)
+
+function textarea(): HTMLTextAreaElement | null {
+  return source.value?.element ?? null
+}
+
+function current(): EditState {
+  const element = textarea()
+  const length = text.value.length
+  return {
+    text: text.value,
+    start: Math.min(element?.selectionStart ?? length, length),
+    end: Math.min(element?.selectionEnd ?? length, length)
+  }
+}
+
+function trackCaret(): void {
+  caret.value = textarea()?.selectionStart ?? 0
+}
+
+function publish(): void {
+  if (text.value === lastSynced) return
+  lastSynced = text.value
+  emit('update:modelValue', text.value)
+}
+
+// Sets text and selection together. The textarea takes the new value on the next render, which
+// moves its caret to the end, so the selection is set after it.
+function setState(next: EditState, focus: boolean): void {
+  text.value = next.text
+  publish()
+  void nextTick(() => {
+    const element = textarea()
+    if (!element) return
+    if (focus) element.focus()
+    element.setSelectionRange(next.start, next.end)
+    trackCaret()
+  })
+}
+
+function apply(next: EditState | null, focus = true): void {
+  if (!next) return
+  const before = current()
+  if (next.text !== before.text) history.record(before, 'command')
+  setState(next, focus)
+}
+
+function run(command: (state: EditState) => EditState): void {
+  if (mode.value === 'preview') return
+  apply(command(current()))
+}
+
+function step(direction: 1 | -1): void {
+  const now = current()
+  const next = direction === -1 ? history.undo(now) : history.redo(now)
+  if (next) setState(next, true)
+}
+
+const format = computed(() => lineFormat(text.value, caret.value))
+
+function onBeforeInput(event: InputEvent): void {
+  if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+    event.preventDefault()
+    step(event.inputType === 'historyUndo' ? -1 : 1)
+    return
+  }
+  const typing = /^(insertText|insertCompositionText|deleteContent)/.test(event.inputType)
+  history.record(current(), typing ? 'typing' : 'command')
+}
+
+function onInput(value: string): void {
+  text.value = value
+  publish()
+  trackCaret()
+}
+
+function onSourceKeydown(event: KeyboardEvent): void {
+  if (event.isComposing) return
+  const mod = (event.ctrlKey || event.metaKey) && !event.altKey
+  const key = event.key.toLowerCase()
+  let handled = true
+  if (mod && key === 'z') step(event.shiftKey ? 1 : -1)
+  else if (mod && key === 'y' && !event.shiftKey) step(1)
+  else if (mod && key === 'b' && !event.shiftKey) run(toggleBold)
+  else if (mod && key === 'i' && !event.shiftKey) run(toggleItalic)
+  else if (event.key === 'Enter' && !mod && !event.shiftKey) {
+    const next = enterInList(current())
+    if (next) apply(next)
+    else handled = false
+  } else if (event.key === 'Tab' && !mod) {
+    // Tab outside a list leaves the editor, so the keyboard is never trapped in it.
+    const next = indentLines(current(), event.shiftKey ? -1 : 1)
+    if (next) apply(next)
+    else handled = false
+  } else handled = false
+  if (handled) event.preventDefault()
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') {
+    event.preventDefault()
+    void openFind()
+  }
+}
+
+const previewSource = ref(text.value)
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+
+function flushPreview(): void {
+  clearTimeout(previewTimer)
+  previewSource.value = text.value
+}
+
+watch(text, () => {
+  clearTimeout(previewTimer)
+  if (mode.value !== 'edit') previewTimer = setTimeout(flushPreview, PREVIEW_DELAY_MS)
+})
+
+// The create form has no note on disk, so its only images are blob: URLs, which carry a scheme and
+// are left as they are.
+const imageUrl = computed<ImageUrl>(() =>
+  props.projectPath ? biblioImageUrl(props.projectPath) : (path) => path
+)
+
+const previewHtml = computed(() =>
+  mode.value === 'edit'
+    ? ''
+    : renderReaderMarkdown(previewSource.value, props.notePath ?? '', imageUrl.value, {
+        interactiveTasks: true
+      })
+)
+
+function openLinked(path: string): void {
+  props.open?.(path)
+}
+
+function onToggleTask(line: number): void {
+  const before = current()
+  const next = toggleTaskAtLine(text.value, line)
+  if (next === text.value) return
+  apply({ text: next, start: before.start, end: before.end }, false)
+  flushPreview()
+}
+
 const findOpen = ref(false)
 const findQuery = ref('')
-const findCount = ref(0)
-const findCurrent = ref(0)
+const findIndex = ref(-1)
 const findInput = ref<AppInputHandle>()
-let lastMarkdown = ''
+
+const matches = computed(() => (findOpen.value ? findMatches(text.value, findQuery.value) : []))
+
+watch(matches, (list) => {
+  if (!list.length) findIndex.value = -1
+  else if (findIndex.value < 0 || findIndex.value >= list.length) {
+    findIndex.value = matchFrom(list, current().start)
+  }
+})
+
+type Segment = { text: string; mark: '' | 'match' | 'current' }
+
+// The text behind the textarea, with the matches marked. A final space keeps a trailing newline's
+// empty line in the layout, as the textarea draws it.
+const segments = computed<Segment[]>(() => {
+  const list = matches.value
+  const out: Segment[] = []
+  let at = 0
+  list.forEach((match, index) => {
+    out.push({ text: text.value.slice(at, match.start), mark: '' })
+    out.push({
+      text: text.value.slice(match.start, match.end),
+      mark: index === findIndex.value ? 'current' : 'match'
+    })
+    at = match.end
+  })
+  out.push({ text: `${text.value.slice(at)} `, mark: '' })
+  return out
+})
+
+// The backdrop has to lay text out exactly as the textarea does, so it takes the textarea's own
+// font and box, and gives up the width its scrollbar takes.
+function syncBackdrop(): void {
+  const element = textarea()
+  const behind = backdrop.value
+  if (!element || !behind) return
+  const style = getComputedStyle(element)
+  const scrollbar =
+    element.offsetWidth - element.clientWidth - 2 * parseFloat(style.borderLeftWidth)
+  Object.assign(behind.style, {
+    font: style.font,
+    letterSpacing: style.letterSpacing,
+    wordSpacing: style.wordSpacing,
+    tabSize: style.tabSize,
+    padding: style.padding,
+    paddingRight: `${parseFloat(style.paddingRight) + Math.max(0, scrollbar)}px`,
+    borderWidth: style.borderWidth
+  })
+  behind.scrollTop = element.scrollTop
+}
+
+watch(segments, syncBackdrop, { flush: 'post' })
+
+function onSourceScroll(): void {
+  if (backdrop.value) backdrop.value.scrollTop = textarea()?.scrollTop ?? 0
+}
+
+// Selects the current match without taking focus from the find field, and scrolls it to a third
+// of the way down the textarea.
+async function revealMatch(): Promise<void> {
+  const match = matches.value[findIndex.value]
+  const element = textarea()
+  if (!match || !element) return
+  element.setSelectionRange(match.start, match.end)
+  await nextTick()
+  const mark = backdrop.value?.querySelector<HTMLElement>('mark.current')
+  if (!mark) return
+  const top = mark.offsetTop
+  if (
+    top < element.scrollTop ||
+    top + mark.offsetHeight > element.scrollTop + element.clientHeight
+  ) {
+    element.scrollTop = Math.max(0, top - element.clientHeight / 3)
+  }
+  onSourceScroll()
+}
+
+function stepFind(direction: 1 | -1): void {
+  const count = matches.value.length
+  if (!count) return
+  findIndex.value = (findIndex.value + direction + count) % count
+  void revealMatch()
+}
+
+async function openFind(): Promise<void> {
+  if (mode.value === 'preview') mode.value = props.notePath ? 'split' : 'edit'
+  const { start, end } = current()
+  const selected = text.value.slice(start, end)
+  if (selected && !selected.includes('\n')) findQuery.value = selected
+  findOpen.value = true
+  await nextTick()
+  syncBackdrop()
+  findInput.value?.select()
+  onFindInput()
+}
+
+function closeFind(): void {
+  findOpen.value = false
+  textarea()?.focus()
+}
+
+function onFindInput(): void {
+  findIndex.value = matchFrom(matches.value, current().start)
+  void revealMatch()
+}
+
+function onFindKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    stepFind(event.shiftKey ? -1 : 1)
+  } else if (event.key === 'Escape') {
+    event.preventDefault()
+    closeFind()
+  }
+}
+
 const imageNotice = ref('')
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -40,89 +356,6 @@ function showImageNotice(message: string): void {
   clearTimeout(noticeTimer)
   noticeTimer = setTimeout(() => (imageNotice.value = ''), 4000)
 }
-
-function resolveImageSrc(src: string): string {
-  if (!props.projectPath || !props.notePath || /^[a-z][a-z0-9+.-]*:/i.test(src)) return src
-  const parts = props.notePath.split('/').slice(0, -1)
-  for (const segment of src.split('/')) {
-    if (segment === '..') parts.pop()
-    else if (segment !== '.') parts.push(segment)
-  }
-  const query = `p=${encodeURIComponent(props.projectPath)}&f=${encodeURIComponent(parts.join('/'))}`
-  return `biblio-image://project/?${query}`
-}
-
-const ScratchpadImage = Image.extend({
-  renderHTML({ HTMLAttributes }) {
-    return [
-      'img',
-      mergeAttributes(this.options.HTMLAttributes, {
-        ...HTMLAttributes,
-        src: resolveImageSrc(String(HTMLAttributes.src ?? ''))
-      })
-    ]
-  }
-})
-
-const LiteralText = Node.create({
-  name: 'text',
-  group: 'inline',
-  addStorage() {
-    return {
-      markdown: {
-        // A bare pipe inside a table cell would end the cell, so only there it is escaped.
-        serialize(
-          state: { text(text: string, escape: boolean): void; inTable?: boolean },
-          node: { text?: string }
-        ) {
-          const text = node.text ?? ''
-          state.text(state.inTable ? text.replace(/\|/g, '\\|') : text, false)
-        }
-      }
-    }
-  }
-})
-
-// tiptap-markdown can write a table as markdown only while every cell is one paragraph; otherwise,
-// with html off, the whole table is saved as the text "[table]". So a cell holds one paragraph
-// and the keys that would add a paragraph or a hard break do nothing inside it.
-const SingleParagraphCell = TableCell.extend({ content: 'paragraph' })
-const SingleParagraphHeader = TableHeader.extend({ content: 'paragraph' })
-
-const CellLineGuard = Extension.create({
-  name: 'cellLineGuard',
-  priority: 1000,
-  addKeyboardShortcuts() {
-    const inCell = (): boolean =>
-      this.editor.isActive('tableCell') || this.editor.isActive('tableHeader')
-    return {
-      Enter: inCell,
-      'Shift-Enter': inCell,
-      'Mod-Enter': inCell
-    }
-  }
-})
-
-// tiptap-markdown gives only bullet and ordered lists a `tight` attribute; without one a task list
-// serializes loose, putting a blank line between every `- [ ]` item on save.
-const TightTaskLists = Extension.create({
-  name: 'tightTaskLists',
-  addGlobalAttributes() {
-    return [
-      {
-        types: ['taskList'],
-        attributes: {
-          tight: {
-            default: true,
-            parseHTML: (element) =>
-              element.getAttribute('data-tight') === 'true' || !element.querySelector('p'),
-            renderHTML: (attributes) => ({ 'data-tight': attributes.tight ? 'true' : null })
-          }
-        }
-      }
-    ]
-  }
-})
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
@@ -144,11 +377,11 @@ async function pathToFile(path: string): Promise<File | null> {
   return new File([new Uint8Array(result.bytes)], name, { type: result.mime })
 }
 
-async function insertImages(sources: (File | string)[], position: number | null): Promise<void> {
+async function insertImages(sources: (File | string)[], position: number): Promise<void> {
   const { projectPath, notePath } = props
-  for (const source of sources) {
-    if (!editor.value) return
-    const file = typeof source === 'string' ? await pathToFile(source) : source
+  let at = position
+  for (const item of sources) {
+    const file = typeof item === 'string' ? await pathToFile(item) : item
     if (!file) continue
     if (!IMAGE_MIMES.includes(file.type)) {
       showImageNotice(errorMessages.unsupported)
@@ -176,10 +409,9 @@ async function insertImages(sources: (File | string)[], position: number | null)
       src = URL.createObjectURL(file)
       emit('image-pending', src, file)
     }
-    const image = { type: 'image', attrs: { src } }
-    const chain = editor.value.chain().focus()
-    if (position === null) chain.insertContent(image).run()
-    else chain.insertContentAt(position, image).run()
+    const next = insertImageAt(text.value, at, src)
+    apply(next)
+    at = next.start
   }
 }
 
@@ -188,8 +420,8 @@ function imageFiles(list: FileList | null | undefined): File[] {
 }
 
 function pastedImagePaths(data: DataTransfer | null): string[] {
-  const text = data?.getData('text/uri-list') || data?.getData('text/plain') || ''
-  const lines = text
+  const value = data?.getData('text/uri-list') || data?.getData('text/plain') || ''
+  const lines = value
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'))
@@ -201,148 +433,77 @@ function pastedImagePaths(data: DataTransfer | null): string[] {
   return paths.length && paths.every((path) => IMAGE_PATH.test(path)) ? paths : []
 }
 
-// tiptap-markdown's storage isn't declared on Tiptap's own Storage type;
-// typed loosely on purpose so it accepts both @tiptap/core's and
-// @tiptap/vue-3's (slightly different) Editor types.
-function getMarkdown(e: { storage: unknown }): string {
-  return (e.storage as unknown as { markdown: { getMarkdown(): string } }).markdown.getMarkdown()
+function onPaste(event: ClipboardEvent): void {
+  const files = imageFiles(event.clipboardData?.files)
+  const sources = files.length ? files : pastedImagePaths(event.clipboardData ?? null)
+  if (!sources.length) return
+  event.preventDefault()
+  void insertImages(sources, current().start)
 }
 
-function syncFind(): void {
-  if (!editor.value) return
-  const find = findState(editor.value)
-  findCount.value = find.matches.length
-  findCurrent.value = find.current
+function onDragOver(event: DragEvent): void {
+  if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
 }
 
-async function openFind(): Promise<void> {
-  if (!editor.value) return
-  const { from, to } = editor.value.state.selection
-  const selected = editor.value.state.doc.textBetween(from, to)
-  if (selected && !selected.includes('\n')) findQuery.value = selected
-  findOpen.value = true
-  await nextTick()
-  findInput.value?.select()
-  setFindQuery(editor.value, findQuery.value)
-}
-
-function closeFind(): void {
-  findOpen.value = false
-  if (!editor.value) return
-  setFindQuery(editor.value, '')
-  editor.value.commands.focus()
-}
-
-function onFindInput(): void {
-  if (editor.value) setFindQuery(editor.value, findQuery.value)
-}
-
-function onFindKeydown(event: KeyboardEvent): void {
-  if (!editor.value) return
-  if (event.key === 'Enter') {
-    event.preventDefault()
-    stepFind(editor.value, event.shiftKey ? -1 : 1)
-  } else if (event.key === 'Escape') {
-    event.preventDefault()
-    closeFind()
+// The text offset under the pointer, where the textarea reports one, else the caret.
+function dropOffset(event: DragEvent): number {
+  const element = textarea()
+  const point = document.caretPositionFromPoint?.(event.clientX, event.clientY)
+  if (element && point && (point.offsetNode === element || element.contains(point.offsetNode))) {
+    return point.offset
   }
+  return current().start
 }
 
-function onKeydown(event: KeyboardEvent): void {
-  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') {
-    event.preventDefault()
-    void openFind()
-  }
+function onDrop(event: DragEvent): void {
+  const files = imageFiles(event.dataTransfer?.files)
+  if (!files.length) return
+  event.preventDefault()
+  void insertImages(files, dropOffset(event))
 }
 
-function focusFromBlank(event: MouseEvent): void {
-  if ((event.target as HTMLElement).closest('.ProseMirror')) return
-  editor.value?.commands.focus('end')
-}
-
-onMounted(() => {
-  editor.value = new Editor({
-    content: props.modelValue,
-    extensions: [
-      StarterKit.configure({ text: false }),
-      LiteralText,
-      ScratchpadImage,
-      Table.configure({ resizable: false }),
-      TableRow,
-      SingleParagraphHeader,
-      SingleParagraphCell,
-      CellLineGuard,
-      TaskList,
-      TightTaskLists,
-      TaskItem.configure({ nested: true }),
-      Markdown.configure({ html: false }),
-      Find
-    ],
-    editorProps: {
-      handlePaste: (_view, event) => {
-        const files = imageFiles(event.clipboardData?.files)
-        const sources = files.length ? files : pastedImagePaths(event.clipboardData ?? null)
-        if (!sources.length) return false
-        event.preventDefault()
-        void insertImages(sources, null)
-        return true
-      },
-      handleDrop: (view, event) => {
-        const files = imageFiles(event.dataTransfer?.files)
-        if (!files.length) return false
-        event.preventDefault()
-        const position = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? null
-        void insertImages(files, position)
-        return true
-      }
-    },
-    onCreate: ({ editor }) => {
-      lastMarkdown = getMarkdown(editor)
-    },
-    onTransaction: syncFind,
-    onUpdate: ({ editor }) => {
-      const markdown = getMarkdown(editor)
-      if (markdown.trimEnd() === lastMarkdown.trimEnd()) return
-      lastMarkdown = markdown
-      emit('update:modelValue', markdown)
-    }
-  })
-})
-
-onBeforeUnmount(() => {
-  clearTimeout(noticeTimer)
-  editor.value?.destroy()
-})
-
+// A new value from outside, such as the file changing on disk, replaces the text without being
+// emitted back. Undo stops there, so it never restores text the disk no longer holds.
 watch(
   () => props.modelValue,
   (value) => {
-    const current = editor.value
-    if (!current || value === lastMarkdown) return
-    const { from, to } = current.state.selection
-    current.commands.setContent(value, { emitUpdate: false })
-    current.commands.setTextSelection({ from, to })
-    lastMarkdown = getMarkdown(current)
+    if (value === text.value || value === lastSynced) return
+    const { start, end } = current()
+    text.value = value
+    lastSynced = value
+    history.reset()
+    flushPreview()
+    void nextTick(() => {
+      const element = textarea()
+      if (!element) return
+      element.setSelectionRange(Math.min(start, value.length), Math.min(end, value.length))
+      trackCaret()
+    })
   }
 )
+
+onBeforeUnmount(() => {
+  clearTimeout(noticeTimer)
+  clearTimeout(previewTimer)
+})
 </script>
 
 <template>
-  <div class="markdown-editor" @keydown="onKeydown">
-    <div v-if="editor" class="toolbar">
+  <div class="markdown-editor" :class="[`mode-${mode}`, { flush: notePath }]" @keydown="onKeydown">
+    <div class="toolbar">
       <AppIconButton
         size="sm"
-        label="Bold"
-        :pressed="editor.isActive('bold')"
-        @click="editor.chain().focus().toggleBold().run()"
+        label="Bold (Ctrl+B)"
+        :disabled="mode === 'preview'"
+        @click="run(toggleBold)"
       >
         B
       </AppIconButton>
       <AppIconButton
         size="sm"
-        label="Italic"
-        :pressed="editor.isActive('italic')"
-        @click="editor.chain().focus().toggleItalic().run()"
+        label="Italic (Ctrl+I)"
+        :disabled="mode === 'preview'"
+        @click="run(toggleItalic)"
       >
         <span class="glyph-italic">I</span>
       </AppIconButton>
@@ -350,16 +511,18 @@ watch(
       <AppIconButton
         size="sm"
         label="Heading 1"
-        :pressed="editor.isActive('heading', { level: 1 })"
-        @click="editor.chain().focus().toggleHeading({ level: 1 }).run()"
+        :pressed="format.heading === 1"
+        :disabled="mode === 'preview'"
+        @click="run((state) => toggleHeading(state, 1))"
       >
         H1
       </AppIconButton>
       <AppIconButton
         size="sm"
         label="Heading 2"
-        :pressed="editor.isActive('heading', { level: 2 })"
-        @click="editor.chain().focus().toggleHeading({ level: 2 }).run()"
+        :pressed="format.heading === 2"
+        :disabled="mode === 'preview'"
+        @click="run((state) => toggleHeading(state, 2))"
       >
         H2
       </AppIconButton>
@@ -368,8 +531,9 @@ watch(
         variant="text"
         size="sm"
         title="Bullet list"
-        :pressed="editor.isActive('bulletList')"
-        @click="editor.chain().focus().toggleBulletList().run()"
+        :pressed="format.list === 'bullet'"
+        :disabled="mode === 'preview'"
+        @click="run((state) => toggleList(state, 'bullet'))"
       >
         &bull; List
       </AppButton>
@@ -377,8 +541,9 @@ watch(
         variant="text"
         size="sm"
         title="Numbered list"
-        :pressed="editor.isActive('orderedList')"
-        @click="editor.chain().focus().toggleOrderedList().run()"
+        :pressed="format.list === 'numbered'"
+        :disabled="mode === 'preview'"
+        @click="run((state) => toggleList(state, 'numbered'))"
       >
         1. List
       </AppButton>
@@ -386,16 +551,17 @@ watch(
       <AppIconButton
         size="sm"
         label="Code block"
-        :pressed="editor.isActive('codeBlock')"
-        @click="editor.chain().focus().toggleCodeBlock().run()"
+        :disabled="mode === 'preview'"
+        @click="run(toggleCodeBlock)"
       >
         <span class="glyph-mono">&lt;/&gt;</span>
       </AppIconButton>
       <AppIconButton
         size="sm"
         label="Quote"
-        :pressed="editor.isActive('blockquote')"
-        @click="editor.chain().focus().toggleBlockquote().run()"
+        :pressed="format.quote"
+        :disabled="mode === 'preview'"
+        @click="run(toggleQuote)"
       >
         &ldquo;
       </AppIconButton>
@@ -403,8 +569,9 @@ watch(
         variant="text"
         size="sm"
         title="Task list"
-        :pressed="editor.isActive('taskList')"
-        @click="editor.chain().focus().toggleTaskList().run()"
+        :pressed="format.list === 'task'"
+        :disabled="mode === 'preview'"
+        @click="run((state) => toggleList(state, 'task'))"
       >
         &check; Tasks
       </AppButton>
@@ -412,55 +579,18 @@ watch(
         variant="text"
         size="sm"
         title="Insert table"
-        :disabled="editor.isActive('table')"
-        @click="editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()"
+        :disabled="mode === 'preview'"
+        @click="run(insertTable)"
       >
         Table
       </AppButton>
-      <template v-if="editor.isActive('table')">
-        <span class="divider" />
-        <AppButton
-          variant="text"
-          size="sm"
-          title="Add row below"
-          @click="editor.chain().focus().addRowAfter().run()"
-        >
-          + Row
-        </AppButton>
-        <AppButton
-          variant="text"
-          size="sm"
-          title="Add column right"
-          @click="editor.chain().focus().addColumnAfter().run()"
-        >
-          + Col
-        </AppButton>
-        <AppButton
-          variant="text"
-          size="sm"
-          title="Delete row"
-          @click="editor.chain().focus().deleteRow().run()"
-        >
-          &minus; Row
-        </AppButton>
-        <AppButton
-          variant="text"
-          size="sm"
-          title="Delete column"
-          @click="editor.chain().focus().deleteColumn().run()"
-        >
-          &minus; Col
-        </AppButton>
-        <AppButton
-          variant="text"
-          size="sm"
-          tone="danger"
-          title="Delete table"
-          @click="editor.chain().focus().deleteTable().run()"
-        >
-          Delete table
-        </AppButton>
-      </template>
+      <AppSegmented
+        v-model="mode"
+        class="mode"
+        size="sm"
+        :options="modeOptions"
+        aria-label="Editor view"
+      />
     </div>
     <div v-if="findOpen" class="find">
       <AppInput
@@ -474,28 +604,68 @@ watch(
         @keydown="onFindKeydown"
       />
       <span class="find-count">
-        {{ findCount ? `${findCurrent + 1} of ${findCount}` : findQuery ? 'No matches' : '' }}
+        {{
+          matches.length ? `${findIndex + 1} of ${matches.length}` : findQuery ? 'No matches' : ''
+        }}
       </span>
       <AppIconButton
         size="sm"
         label="Previous (Shift+Enter)"
-        :disabled="!findCount"
-        @click="editor && stepFind(editor, -1)"
+        :disabled="!matches.length"
+        @click="stepFind(-1)"
       >
         &uarr;
       </AppIconButton>
       <AppIconButton
         size="sm"
         label="Next (Enter)"
-        :disabled="!findCount"
-        @click="editor && stepFind(editor, 1)"
+        :disabled="!matches.length"
+        @click="stepFind(1)"
       >
         &darr;
       </AppIconButton>
       <AppIconButton size="sm" icon="close" label="Close (Esc)" @click="closeFind" />
     </div>
     <p v-if="imageNotice" class="notice">{{ imageNotice }}</p>
-    <EditorContent v-if="editor" class="content" :editor="editor" @click="focusFromBlank" />
+    <div class="panes">
+      <div v-show="mode !== 'preview'" class="source">
+        <div v-if="findOpen" ref="backdrop" class="backdrop" aria-hidden="true">
+          <template v-for="(segment, index) in segments" :key="index">
+            <mark v-if="segment.mark" :class="segment.mark">{{ segment.text }}</mark>
+            <template v-else>{{ segment.text }}</template>
+          </template>
+        </div>
+        <AppTextarea
+          ref="source"
+          class="source-text"
+          :model-value="text"
+          bare
+          mono
+          resize="none"
+          spellcheck="false"
+          aria-label="Markdown source"
+          @update:model-value="onInput"
+          @beforeinput="onBeforeInput"
+          @keydown="onSourceKeydown"
+          @keyup="trackCaret"
+          @mouseup="trackCaret"
+          @select="trackCaret"
+          @focus="trackCaret"
+          @scroll="onSourceScroll"
+          @paste="onPaste"
+          @dragover="onDragOver"
+          @drop="onDrop"
+        />
+      </div>
+      <MarkdownReader
+        v-if="mode !== 'edit'"
+        class="preview"
+        :html="previewHtml"
+        :doc-path="notePath ?? ''"
+        :open="openLinked"
+        @toggle-task="onToggleTask"
+      />
+    </div>
   </div>
 </template>
 
@@ -509,12 +679,20 @@ watch(
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-lg);
   overflow: hidden;
-  background: var(--color-surface-2);
+  background: var(--layer-card);
   transition: border-color var(--duration-fast) var(--ease-out);
 }
 
 .markdown-editor:focus-within {
   border-color: var(--color-amber);
+}
+
+/* An open note fills its pane edge to edge like the read-only reader; only the create form keeps
+   the bordered field look. */
+.markdown-editor.flush {
+  max-width: none;
+  border: none;
+  border-radius: 0;
 }
 
 .toolbar {
@@ -524,8 +702,12 @@ watch(
   gap: 2px;
   flex-wrap: wrap;
   padding: var(--space-2);
-  background: var(--color-surface-1);
+  background: var(--color-surface-0);
   border-bottom: 1px solid var(--color-border-default);
+}
+
+.mode {
+  margin-left: auto;
 }
 
 .glyph-italic {
@@ -546,7 +728,7 @@ watch(
 .notice {
   flex-shrink: 0;
   padding: var(--space-2) var(--space-4);
-  background: var(--color-surface-1);
+  background: var(--color-surface-0);
   border-bottom: 1px solid var(--color-border-default);
   color: var(--color-fg-secondary);
   font-size: var(--text-xs);
@@ -558,7 +740,7 @@ watch(
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2);
-  background: var(--color-surface-1);
+  background: var(--color-surface-0);
   border-bottom: 1px solid var(--color-border-default);
 }
 
@@ -574,220 +756,55 @@ watch(
   font-variant-numeric: tabular-nums;
 }
 
-.content :deep(.find-match) {
+/* In a pane the editor fills the height it is given; the create form has none, so it gets a fixed
+   one and the textarea and preview scroll inside it. */
+.panes {
+  flex: 1;
+  min-height: 320px;
+  display: flex;
+}
+
+.source {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.mode-split .source {
+  border-right: 1px solid var(--color-border-default);
+}
+
+.source-text {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-style: solid;
+  border-color: transparent;
+  color: transparent;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+
+.backdrop mark {
+  color: transparent;
   background: var(--color-amber-muted);
   border-radius: 2px;
 }
 
-.content :deep(.find-match.current) {
-  background: var(--color-amber);
-  color: var(--color-surface-1);
+.backdrop mark.current {
+  box-shadow: 0 0 0 1px var(--color-amber);
 }
 
-.content {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow-y: auto;
-  will-change: scroll-position;
-  padding: var(--space-4);
-  color: var(--color-fg-primary);
-  font-family: var(--font-body);
-  font-size: var(--text-sm);
-  line-height: var(--leading-relaxed);
-}
-
-.content :deep(.ProseMirror) {
-  outline: none;
-  flex: 1 0 auto;
-  min-height: 200px;
-}
-
-.content :deep(h1),
-.content :deep(h2),
-.content :deep(h3) {
-  font-family: var(--font-display);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-tight);
-  margin-top: var(--space-6);
-  margin-bottom: var(--space-3);
-}
-
-.content :deep(h1:first-child),
-.content :deep(h2:first-child),
-.content :deep(h3:first-child) {
-  margin-top: 0;
-}
-
-.content :deep(h1) {
-  font-size: var(--text-xl);
-}
-.content :deep(h2) {
-  font-size: var(--text-lg);
-}
-.content :deep(h3) {
-  font-size: var(--text-md);
-}
-
-.content :deep(p) {
-  margin-bottom: var(--space-3);
-}
-
-.content :deep(ul),
-.content :deep(ol) {
-  margin-bottom: var(--space-3);
-  padding-left: var(--space-6);
-}
-
-.content :deep(code) {
-  font-family: var(--font-mono);
-  font-size: 0.9em;
-  background: var(--color-surface-2);
-  padding: 0.15em 0.4em;
-  border-radius: var(--radius-sm);
-}
-
-.content :deep(img) {
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin-bottom: var(--space-3);
-  border-radius: var(--radius-md);
-}
-
-.content :deep(pre) {
-  background: var(--color-surface-2);
-  border-radius: var(--radius-lg);
-  padding: var(--space-4);
-  overflow-x: auto;
-  margin-bottom: var(--space-3);
-}
-
-.content :deep(pre code) {
-  background: none;
-  padding: 0;
-}
-
-.content :deep(blockquote) {
-  border-left: 2px solid var(--color-border-default);
-  padding-left: var(--space-4);
-  color: var(--color-fg-secondary);
-  margin-bottom: var(--space-3);
-}
-
-.content :deep(h4),
-.content :deep(h5),
-.content :deep(h6) {
-  font-family: var(--font-display);
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-tight);
-  margin-top: var(--space-5);
-  margin-bottom: var(--space-2);
-}
-
-.content :deep(h4) {
-  font-size: var(--text-base);
-}
-
-.content :deep(h5),
-.content :deep(h6) {
-  font-size: var(--text-sm);
-}
-
-.content :deep(h6) {
-  color: var(--color-fg-secondary);
-}
-
-.content :deep(li > ul),
-.content :deep(li > ol) {
-  margin-bottom: 0;
-}
-
-.content :deep(.tableWrapper) {
-  overflow-x: auto;
-  margin-bottom: var(--space-3);
-}
-
-.content :deep(table) {
-  border-collapse: collapse;
-  table-layout: auto;
-}
-
-.content :deep(th),
-.content :deep(td) {
-  min-width: 60px;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border-default);
-  text-align: left;
-  vertical-align: top;
-}
-
-.content :deep(th) {
-  background: var(--layer-raised-hover);
-  font-weight: var(--weight-semibold);
-}
-
-.content :deep(th p),
-.content :deep(td p) {
-  margin-bottom: 0;
-}
-
-.content :deep(.selectedCell) {
-  background: var(--color-amber-muted);
-}
-
-.content :deep(ul[data-type='taskList']) {
-  list-style: none;
-  padding-left: var(--space-1);
-}
-
-/* TaskItem's node view draws its li without data-type="taskItem", so rules reach it through the list. */
-.content :deep(ul[data-type='taskList'] > li) {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
-.content :deep(ul[data-type='taskList'] > li > div) {
-  flex: 1;
+.preview {
+  flex: 1 1 0;
   min-width: 0;
-}
-
-.content :deep(ul[data-type='taskList'] > li > label) {
-  flex-shrink: 0;
-  display: flex;
-  padding-top: 4px;
-  cursor: pointer;
-}
-
-.content :deep(ul[data-type='taskList'] > li input[type='checkbox']) {
-  appearance: none;
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  background: var(--layer-input);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition:
-    background var(--duration-fast) var(--ease-default),
-    border-color var(--duration-fast) var(--ease-default);
-}
-
-.content :deep(ul[data-type='taskList'] > li input[type='checkbox']:checked) {
-  background: var(--color-amber)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230A0A0A' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E")
-    center / 10px no-repeat;
-  border-color: var(--color-amber);
-}
-
-.content :deep(ul[data-type='taskList'] > li input[type='checkbox']:focus-visible) {
-  outline: 1px solid var(--color-amber);
-  outline-offset: 2px;
-}
-
-.content :deep(ul[data-type='taskList'] > li[data-checked='true'] > div) {
-  color: var(--color-fg-secondary);
 }
 </style>

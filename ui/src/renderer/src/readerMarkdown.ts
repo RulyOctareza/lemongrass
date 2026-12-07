@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-import { Marked } from 'marked'
+import type { Block, Inline, ListItem } from './markdown/ast.ts'
+import { parseMarkdown } from './markdown/parse.ts'
+import { escapeHtml, headingAnchor, renderMarkdown } from './markdown/render.ts'
+
+export { headingAnchor }
 
 const SCHEME = /^[a-z][a-z0-9+.-]*:/i
 
+// The class of the element a mermaid fence becomes. It holds the source as code, so a diagram
+// that never renders still reads as its source.
+export const MERMAID_BLOCK = 'md-mermaid'
+
 const CHECK_MARK =
   '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg>'
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
 
 // Resolves a relative link or image path against the doc it appears in, both relative to biblio/.
 // Null when it climbs above biblio/, which no reader request is allowed to reach.
@@ -35,15 +34,6 @@ export function resolveDocRelative(docPath: string, target: string): string | nu
     } else segments.push(part)
   }
   return segments.length ? segments.join('/') : null
-}
-
-// GitHub's heading anchor form, so a `#some-heading` link written for GitHub lands here too.
-export function headingAnchor(text: string): string {
-  return text
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
-    .replace(/\s/g, '-')
 }
 
 export type ReaderLink =
@@ -85,36 +75,56 @@ export function projectImageUrl(projectPath: string): ImageUrl {
   return (path) => `project-file://project/?${new URLSearchParams({ p: projectPath, f: path })}`
 }
 
+export interface ReaderOptions {
+  // Task boxes carry `data-task-line`, the 0-based source line of their `[ ]` marker, so an
+  // editable preview can toggle that line.
+  interactiveTasks?: boolean
+}
+
 // Renders a read-only markdown file whose `docPath` is relative to a root (biblio/ or the project).
 // Relative images resolve against the file's own folder and load through `imageUrl`, task
 // checkboxes are drawn rather than native inputs, and headings carry a data-anchor so in-doc links
-// scroll without putting ids into the shared window document.
-export function renderReaderMarkdown(source: string, docPath: string, imageUrl: ImageUrl): string {
-  const anchorsSeen = new Map<string, number>()
-  const marked = new Marked({
-    gfm: true,
-    renderer: {
-      checkbox: ({ checked }) =>
-        `<span class="md-check${checked ? ' checked' : ''}" role="img" aria-label="${checked ? 'done' : 'not done'}">${CHECK_MARK}</span> `,
-      heading({ tokens, depth, text }) {
-        const base = headingAnchor(text)
-        const count = anchorsSeen.get(base) ?? 0
-        anchorsSeen.set(base, count + 1)
-        const anchor = count ? `${base}-${count}` : base
-        return `<h${depth} data-anchor="${escapeHtml(anchor)}">${this.parser.parseInline(tokens)}</h${depth}>\n`
-      },
-      image({ href, title, text, tokens }) {
-        const alt = tokens ? this.parser.parseInline(tokens, this.parser.textRenderer) : text
-        let src = href
-        if (!SCHEME.test(href) && !href.startsWith('/')) {
-          const path = resolveDocRelative(docPath, href.split(/[?#]/)[0])
-          if (!path) return `<span class="md-image-missing">${escapeHtml(alt || href)}</span>`
-          src = imageUrl(path)
-        }
-        const titleAttribute = title ? ` title="${escapeHtml(title)}"` : ''
-        return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${titleAttribute}>`
-      }
-    }
+// scroll without putting ids into the shared window document. Raw HTML shows as text and HTML
+// comments are dropped, so the output needs no sanitizer.
+export function renderReaderMarkdown(
+  source: string,
+  docPath: string,
+  imageUrl: ImageUrl,
+  options: ReaderOptions = {}
+): string {
+  return renderMarkdown(parseMarkdown(source), {
+    anchors: true,
+    code: mermaidBlock,
+    image: (node) => readerImage(node, docPath, imageUrl),
+    task: (task) => taskBox(task, options.interactiveTasks ?? false)
   })
-  return marked.parse(source, { async: false })
+}
+
+// A mermaid fence becomes a placeholder that MarkdownReader draws once it is on the page; until
+// then, and when drawing fails, it shows as the code it is.
+function mermaidBlock(block: Extract<Block, { type: 'code' }>): string | null {
+  if (block.lang.toLowerCase() !== 'mermaid') return null
+  const source = escapeHtml(block.text)
+  return `<div class="${MERMAID_BLOCK}" data-source="${source}"><pre><code>${source}</code></pre></div>\n`
+}
+
+function taskBox(task: NonNullable<ListItem['task']>, interactive: boolean): string {
+  const line = interactive ? ` data-task-line="${task.line}"` : ''
+  const label = task.checked ? 'done' : 'not done'
+  return `<span class="md-check${task.checked ? ' checked' : ''}"${line} role="img" aria-label="${label}">${CHECK_MARK}</span> `
+}
+
+function readerImage(
+  node: Extract<Inline, { type: 'image' }>,
+  docPath: string,
+  imageUrl: ImageUrl
+): string {
+  let src = node.src
+  if (!SCHEME.test(src) && !src.startsWith('/')) {
+    const path = resolveDocRelative(docPath, src.split(/[?#]/)[0])
+    if (!path) return `<span class="md-image-missing">${escapeHtml(node.alt || node.src)}</span>`
+    src = imageUrl(path)
+  }
+  const title = node.title ? ` title="${escapeHtml(node.title)}"` : ''
+  return `<img src="${escapeHtml(src)}" alt="${escapeHtml(node.alt)}"${title}>`
 }
