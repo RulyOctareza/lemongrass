@@ -8,6 +8,8 @@ import { detectLicense, licenseAccepted } from './licenseRules.ts'
 test('a single accepted id passes and an unknown one fails', () => {
   assert.equal(licenseAccepted('MIT'), true)
   assert.equal(licenseAccepted('OFL-1.1'), true)
+  assert.equal(licenseAccepted('EPL-2.0'), true)
+  assert.equal(licenseAccepted('EPL-2.0 OR GPL-3.0-or-later'), true)
   assert.equal(licenseAccepted('GPL-2.0-only'), false)
   assert.equal(licenseAccepted('UNLICENSED'), false)
   assert.equal(licenseAccepted(''), false)

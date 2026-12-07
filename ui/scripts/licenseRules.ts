@@ -12,6 +12,7 @@ export const ACCEPTED = new Set([
   'Apache-2.0',
   'OFL-1.1',
   'MPL-2.0',
+  'EPL-2.0',
   'Python-2.0',
   'CC0-1.0',
   'Unlicense'
