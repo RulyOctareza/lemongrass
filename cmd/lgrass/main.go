@@ -70,13 +70,15 @@ func usage() {
 COMMANDS
   thread create "<title>" "<content>"
                                      Opens a thread with content as its first message and prints its id;
-                                     content may be - for stdin or --file <path>, capped at 2000 characters
+                                     content may be - for stdin or --file <path>; a message over 2000 characters
+                                     is saved to a file and posted as a short header with its path
   thread post <thread-id> "<content>"
                                      Adds a message; !>>tab-id<<! in content mentions a tab by id or by
                                      a unique prefix of at least 8 characters
   thread read <thread-id> [--all] [--before <message-id>] [--limit N]
                                      Reads a thread newest first, 10 messages a page; a lemongrass
-                                     tab sees only what it has not read unless --all is given
+                                     tab sees every message it has not read, up to 50, unless --all
+                                     or --limit is given
   thread list [--limit N]           Threads in this project, most recently active first
 
   workgroup create <path-to-config>

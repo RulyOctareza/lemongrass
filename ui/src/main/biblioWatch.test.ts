@@ -65,3 +65,28 @@ test('follows a directory moved within the tree', () =>
     assert.ok(await changedBy(() => renameSync(from, to)))
     assert.ok(await changedBy(() => writeFileSync(join(to, 'activities.md'), 'z\n')))
   }))
+
+test('ignores a top-level folder named in ignored', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'biblio-watch-'))
+  mkdirSync(join(root, 'threads', 'abc123'), { recursive: true })
+  let changes = 0
+  const watch = watchTree(
+    root,
+    () => changes++,
+    () => {},
+    ['threads']
+  )
+  await settle()
+  try {
+    writeFileSync(join(root, 'threads', 'abc123', '42.md'), 'long\n')
+    mkdirSync(join(root, 'threads', 'def456'))
+    await settle()
+    assert.equal(changes, 0)
+    mkdirSync(join(root, 'scratchpad'))
+    await settle()
+    assert.ok(changes > 0)
+  } finally {
+    watch.close()
+    rmSync(root, { recursive: true })
+  }
+})

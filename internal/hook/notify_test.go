@@ -127,3 +127,23 @@ func TestSessionStartTeachesThePrefixToLemongrassTabsOnly(t *testing.T) {
 		t.Errorf("SessionStart context without a tab = %q, want no prefix note", without.AdditionalContext)
 	}
 }
+
+// A message on a thread whose line is still in the tab's input is not typed again, so the tool hook carries it once.
+func TestNotificationContextCarriesMessagesBehindATypedLine(t *testing.T) {
+	store := storeWithPendingMention(t)
+	if _, ok := store.ConsumePending(notifyTabTarget); !ok {
+		t.Fatal("first message not typed")
+	}
+	threads, _ := store.ListThreads(1)
+	store.PostMessage(notifyTabAuthor, threads[0].ID, "more !>>"+notifyTabTarget+"<<!")
+	if _, ok := store.ConsumePending(notifyTabTarget); ok {
+		t.Fatal("the gated thread was typed again")
+	}
+	got := notificationContext(store, notifyTabTarget, false)
+	if len(got) != 1 || !strings.Contains(got[0], ": 1 for you from aaaaaaaa") {
+		t.Fatalf("context = %q, want the new message once", got)
+	}
+	if again := notificationContext(store, notifyTabTarget, false); len(again) != 0 {
+		t.Errorf("repeated: %q", again)
+	}
+}

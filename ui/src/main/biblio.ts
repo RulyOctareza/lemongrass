@@ -27,6 +27,9 @@ import { copyEntries, moveEntries, resolveEntries, toRelative } from './projectF
 import type { BiblioOpsResult } from '../preload/types'
 
 const IMAGES_DIR = 'images'
+// Where lemongrass saves thread messages too long to post inline; internal storage that models
+// reach through the path `lgrass thread read` prints, so the tree never shows it.
+const THREADS_DIR = 'threads'
 const IMAGE_SCHEME = 'biblio-image'
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_TEXT_BYTES = 2 * 1024 * 1024
@@ -114,7 +117,9 @@ function walk(dir: string, relativeTo: string): BiblioNode[] {
   // A task folder holds whatever files the work needs; the other tiers are markdown-only by convention.
   const anyFile = parent.split(sep)[0] === 'scratchpad'
   const kept = readdirSync(dir, { withFileTypes: true }).filter((e) =>
-    e.isDirectory() ? e.name !== IMAGES_DIR : anyFile || e.name.endsWith('.md')
+    e.isDirectory()
+      ? e.name !== IMAGES_DIR && !(parent === '' && e.name === THREADS_DIR)
+      : anyFile || e.name.endsWith('.md')
   )
   const taskRank = new Map(
     newestFirst
@@ -238,7 +243,7 @@ function watchBiblio(
     unwatch(watchers, projectPath)
   }
   try {
-    const watcher = watchTree(biblioRoot, onChange, onError)
+    const watcher = watchTree(biblioRoot, onChange, onError, [THREADS_DIR])
     if (failed) watcher.close()
     else watchers.set(projectPath, watcher)
   } catch {
@@ -403,12 +408,12 @@ export function registerBiblioHandlers(getSender: () => WebContents | undefined)
     }
   )
 
-  // The twin of `lgrass biblio init` (cmd/lgrass/biblioinit.go): the same folders, empty index files and
+  // The twin of `lgrass biblio init` (internal/biblioinit/biblioinit.go): the same folders, empty index files and
   // .gitignore line, never changing a file that exists. A change to the layout is made in both.
   ipcMain.handle('biblio:init', (_event, projectPath: string): boolean => {
     const biblioRoot = join(projectPath, 'biblio')
     try {
-      for (const dir of ['scratchpad', 'laws', 'handover', 'books', 'toolbox']) {
+      for (const dir of ['scratchpad', 'laws', 'handover', 'books', 'toolbox', THREADS_DIR]) {
         mkdirSync(join(biblioRoot, dir), { recursive: true })
       }
       for (const file of ['books/toc.md', 'laws/summary.md', 'handover/whiteboard.md']) {

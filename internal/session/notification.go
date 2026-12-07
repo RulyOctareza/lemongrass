@@ -24,11 +24,16 @@ const (
 	MaxTypings  = 3
 )
 
-// A row is owed while pending, or while typed and still unread once RetypeAfter has passed and typings remain.
+// A non-thread row is owed while pending, or while typed and still unread once RetypeAfter has passed and typings remain.
+// Thread rows are judged per thread by owedThreads, since a thread with a line already typed is gated.
 const dueCondition = `(n.state = 'pending' OR (n.state = 'typed' AND n.attempts < ? AND n.sent_at < ?))`
 
 func dueArgs() []interface{} {
-	return []interface{}{MaxTypings, time.Now().Add(-RetypeAfter).UTC().Format(time.RFC3339Nano)}
+	return []interface{}{MaxTypings, retypeCutoff()}
+}
+
+func retypeCutoff() string {
+	return time.Now().Add(-RetypeAfter).UTC().Format(time.RFC3339Nano)
 }
 
 // How a notification's target relates to its message.
@@ -59,6 +64,8 @@ type PendingThread struct {
 	All      KindPart
 	Other    KindPart
 	RowIDs   []int64
+	// The typings the thread's line has had so far, 0 for a first line; a rescue counts on from the typed rows.
+	typings int
 }
 
 func (p PendingThread) Count() int { return len(p.RowIDs) }
@@ -98,9 +105,81 @@ func (p Pending) RowIDs() []int64 {
 // A branch row never wakes or is typed: a woken tab spends a turn checking git, and in the middle of a human's merge it takes the conflict for its own. It reaches the tab as hook context at its next prompt or tool call. The sibling group rows follow the same rule, since a typed note makes the model answer it eagerly.
 const wakesTab = `n.kind != 'other' AND n.source NOT IN ('branch', 'focus', 'laws', 'link', 'decouple')`
 
-// The rows owed to a tab that may wake it, meaning every kind but other and every source but branch. A tab id is globally unique, so this ignores the store's project.
+// The rows owed to a tab that may wake it, meaning every kind but other and every source but branch. A tab id is
+// globally unique, so this ignores the store's project.
 func (s *Store) PendingForTab(tabID string) (Pending, error) {
-	return s.pendingRows(tabID, `AND `+wakesTab+` AND `+dueCondition, dueArgs()...)
+	threads, err := s.owedThreads(tabID)
+	if err != nil {
+		return Pending{}, err
+	}
+	events, err := s.pendingEvents(tabID, `AND `+wakesTab+` AND `+dueCondition, dueArgs()...)
+	if err != nil {
+		return Pending{}, err
+	}
+	return Pending{Threads: threads, Events: events}, nil
+}
+
+// One stdin line per thread at a time. A busy model holds typed lines in its input until its harness hands them over,
+// so a line per message would stack there; while a line for the thread is still live (typed, unread, typings left), new
+// messages stay pending and reach the model once as hook context at its next tool call or prompt. Once the live line
+// is older than RetypeAfter and the tab is idle, one rescue line names every unread sender on the thread. A working
+// tab is never retyped, since its line is still queued; a prompting tab is held by the deliverer anyway.
+func (s *Store) owedThreads(tabID string) ([]PendingThread, error) {
+	rows, err := s.threadRows(tabID, `AND `+wakesTab+` AND n.state IN ('pending', 'typed', 'sent')`)
+	if err != nil {
+		return nil, err
+	}
+	state, err := s.TabState(tabID)
+	if err != nil {
+		return nil, err
+	}
+	canRetype := state == "" || state == StateIdle
+	cutoff := retypeCutoff()
+
+	type gate struct {
+		live     bool
+		typings  int
+		newestAt string
+	}
+	gates := map[string]*gate{}
+	for _, r := range rows {
+		g := gates[r.threadID]
+		if g == nil {
+			g = &gate{}
+			gates[r.threadID] = g
+		}
+		if r.state == "typed" && r.attempts < MaxTypings {
+			g.live = true
+			if r.attempts > g.typings {
+				g.typings = r.attempts
+			}
+			if r.sentAt > g.newestAt {
+				g.newestAt = r.sentAt
+			}
+		}
+	}
+	var owed []threadRow
+	for _, r := range rows {
+		g := gates[r.threadID]
+		switch {
+		case !g.live:
+			if r.state == "pending" {
+				owed = append(owed, r)
+			}
+		case canRetype && g.newestAt < cutoff:
+			owed = append(owed, r)
+		}
+	}
+	out, err := s.groupThreads(owed)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if g := gates[out[i].ThreadID]; g.live {
+			out[i].typings = g.typings
+		}
+	}
+	return out, nil
 }
 
 // Every pending row of the tab, other included, surfaced as hook context. A typed row is left out, since its line is already on its way.
@@ -115,7 +194,11 @@ func (s *Store) SurfaceableAtTool(tabID string) (Pending, error) {
 }
 
 func (s *Store) pendingRows(tabID, filter string, args ...interface{}) (Pending, error) {
-	threads, err := s.pendingThreads(tabID, filter, args...)
+	rows, err := s.threadRows(tabID, filter, args...)
+	if err != nil {
+		return Pending{}, err
+	}
+	threads, err := s.groupThreads(rows)
 	if err != nil {
 		return Pending{}, err
 	}
@@ -147,10 +230,18 @@ func (s *Store) pendingEvents(tabID, filter string, args ...interface{}) ([]Pend
 	return out, rows.Err()
 }
 
+type threadRow struct {
+	id, messageID       int64
+	threadID            string
+	title, author, kind string
+	state, sentAt       string
+	attempts            int
+}
+
 // The thread comes through the message, since a thread row's ref is the message id and message ids are unique across the store.
-func (s *Store) pendingThreads(tabID, filter string, args ...interface{}) ([]PendingThread, error) {
+func (s *Store) threadRows(tabID, filter string, args ...interface{}) ([]threadRow, error) {
 	rows, err := s.db.Query(`
-		SELECT n.id, m.thread_id, t.title, m.tab_id, n.kind, m.id
+		SELECT n.id, m.thread_id, t.title, m.tab_id, n.kind, m.id, n.state, COALESCE(n.sent_at, ''), n.attempts
 		FROM lg_notifications n
 		JOIN lg_messages m ON m.id = n.ref
 		JOIN lg_threads t ON t.id = m.thread_id
@@ -160,25 +251,19 @@ func (s *Store) pendingThreads(tabID, filter string, args ...interface{}) ([]Pen
 	if err != nil {
 		return nil, err
 	}
-	type row struct {
-		id, messageID       int64
-		threadID            string
-		title, author, kind string
-	}
-	var found []row
+	defer rows.Close()
+	var found []threadRow
 	for rows.Next() {
-		var r row
-		if err := rows.Scan(&r.id, &r.threadID, &r.title, &r.author, &r.kind, &r.messageID); err != nil {
-			rows.Close()
+		var r threadRow
+		if err := rows.Scan(&r.id, &r.threadID, &r.title, &r.author, &r.kind, &r.messageID, &r.state, &r.sentAt, &r.attempts); err != nil {
 			return nil, err
 		}
 		found = append(found, r)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
+	return found, rows.Err()
+}
 
+func (s *Store) groupThreads(found []threadRow) ([]PendingThread, error) {
 	var out []PendingThread
 	index := map[string]int{}
 	for _, r := range found {
@@ -273,6 +358,18 @@ func (s *Store) MarkNotificationsTyped(rowIDs []int64) error {
 	return err
 }
 
+// Marks every row a thread line named typed at the line's typing count, sent rows of a rescue included, so the
+// thread's rows share one count and MaxTypings bounds the rescues of the thread as a whole.
+func (s *Store) markThreadTyped(rowIDs []int64, typings int) error {
+	if len(rowIDs) == 0 {
+		return nil
+	}
+	marks, args := idPlaceholders(rowIDs)
+	ts := now()
+	_, err := s.db.Exec(`UPDATE lg_notifications SET state = 'typed', sent_at = ?, attempts = ?, last_attempt_at = ? WHERE state != 'read' AND id IN (`+marks+`)`, append([]interface{}{ts, typings, ts}, args...)...)
+	return err
+}
+
 // Settles the tab's rows for exactly the messages it read.
 func (s *Store) MarkMessagesRead(tabID string, messageIDs []int64) error {
 	if len(messageIDs) == 0 {
@@ -288,22 +385,37 @@ func (s *Store) MarkMessagesRead(tabID string, messageIDs []int64) error {
 	return err
 }
 
-// Tabs owed rows that may wake them, whatever their vendor.
+// Tabs owed rows that may wake them, whatever their vendor. The query finds the candidates and PendingForTab drops a
+// tab whose only rows wait behind a thread's live line.
 func (s *Store) PendingTabs() ([]string, error) {
 	rows, err := s.db.Query(`SELECT DISTINCT n.target_tab_id FROM lg_notifications n WHERE `+wakesTab+` AND `+dueCondition, dueArgs()...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []string
+	var candidates []string
 	for rows.Next() {
 		var tab string
 		if err := rows.Scan(&tab); err != nil {
+			rows.Close()
 			return nil, err
 		}
-		out = append(out, tab)
+		candidates = append(candidates, tab)
 	}
-	return out, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, tab := range candidates {
+		pending, err := s.PendingForTab(tab)
+		if err != nil {
+			return nil, err
+		}
+		if !pending.Empty() {
+			out = append(out, tab)
+		}
+	}
+	return out, nil
 }
 
 func (s *Store) PruneNotifications(at time.Time) error {
@@ -335,14 +447,13 @@ func (s *Store) ConsumePending(tab string) (string, bool) {
 	if err != nil || pending.Empty() {
 		return "", false
 	}
-	var threadRows, eventRows []int64
+	var eventRows []int64
 	for _, t := range pending.Threads {
-		threadRows = append(threadRows, t.RowIDs...)
+		s.markThreadTyped(t.RowIDs, t.typings+1)
 	}
 	for _, e := range pending.Events {
 		eventRows = append(eventRows, e.RowID)
 	}
-	s.MarkNotificationsTyped(threadRows)
 	s.MarkNotificationsSent(eventRows)
 	s.MarkOtherSent(tab)
 	return s.NotificationText(pending), true

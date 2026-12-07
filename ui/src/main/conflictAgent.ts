@@ -36,7 +36,7 @@ const LGRASS_TIMEOUT_MS = 10_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const THREAD_ID = /^[a-z0-9]{6}$/
 // The thread layer's own caps; refused here so a token is never minted for a post lgrass would refuse.
-const MAX_BODY = 2000
+// A message or verdict text has none, since lgrass saves a long one to a file instead of refusing it.
 const MAX_MESSAGES = 50
 const MAX_QUOTE = 8000
 const MAX_SUBMITTED_FILES = 1000
@@ -207,7 +207,6 @@ function validMessages(value: unknown): ConflictHumanMessage[] | string {
   for (const item of value as ConflictHumanMessage[]) {
     const body = typeof item?.body === 'string' ? item.body.trim() : ''
     if (!body) return 'A message is empty'
-    if (body.length > MAX_BODY) return `A message is longer than ${MAX_BODY} characters`
     const replyTo = item.replyTo
     if (replyTo !== undefined && (!Number.isInteger(replyTo) || replyTo < 1)) {
       return 'A reply does not say which message it answers'
@@ -260,7 +259,6 @@ function validBatch(value: unknown): ConflictVerdictBatch | string {
     } else {
       const text = typeof item.text === 'string' ? item.text.trim() : ''
       if (!text) return 'A verdict has no words for the model'
-      if (text.length > MAX_BODY) return `A verdict is longer than ${MAX_BODY} characters`
       verdict.text = text
     }
     if (item.verdict === 'answered') {

@@ -57,7 +57,7 @@ func FormatThreadRead(t Thread, msgs []Message, more, unread bool) string {
 	fmt.Fprintf(&b, "%s thread %s [%s], opened by %s %s, %d msgs%s, newest first, times UTC\n", Prefix, t.ID, t.Title, TabLabel(t.CreatedBy), formatDate(t.CreatedAt), t.MessageCount, scope)
 	for _, m := range msgs {
 		fmt.Fprintf(&b, "\n#%d %s %s", m.ID, formatMessageTime(m.CreatedAt, msgs[0].CreatedAt), TabLabel(m.TabID))
-		body := m.Body
+		body := displayBody(m)
 		switch m.Kind {
 		case MessageNote:
 			b.WriteString(" note")

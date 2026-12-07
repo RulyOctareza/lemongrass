@@ -34,7 +34,7 @@ func TestCreateThreadStoresTitleAndFirstMessage(t *testing.T) {
 	}
 }
 
-func TestThreadRejectsEmptyAndOversizedInput(t *testing.T) {
+func TestThreadRejectsEmptyInputAndOversizedTitle(t *testing.T) {
 	store := openTestStore(t)
 
 	if _, err := store.CreateThread(tabA, "", "body"); err == nil {
@@ -45,10 +45,6 @@ func TestThreadRejectsEmptyAndOversizedInput(t *testing.T) {
 	}
 	if _, err := store.CreateThread(tabA, "title", "   "); err == nil {
 		t.Error("blank message accepted")
-	}
-	_, err := store.CreateThread(tabA, "title", strings.Repeat("é", MaxMessageRunes+1))
-	if err == nil || !strings.Contains(err.Error(), "scratchpad note") {
-		t.Errorf("oversized message error = %v, want a pointer to a scratchpad note", err)
 	}
 	if _, err := store.CreateThread(tabA, "title", strings.Repeat("é", MaxMessageRunes)); err != nil {
 		t.Errorf("message at exactly the cap in runes rejected: %v", err)

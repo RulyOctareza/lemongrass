@@ -25,6 +25,8 @@ type threadArgs struct {
 	file       string
 	before     int64
 	limit      int
+	// An unread read without an explicit --limit shows every unread message, up to session.MaxUnreadRead.
+	limitGiven bool
 	all        bool
 	json       bool
 }
@@ -51,7 +53,7 @@ func parseThreadArgs(args []string, defaultLimit int) threadArgs {
 			i++
 			if i < len(args) {
 				if n, err := strconv.Atoi(args[i]); err == nil && n > 0 {
-					parsed.limit = n
+					parsed.limit, parsed.limitGiven = n, true
 				}
 			}
 		default:
@@ -102,11 +104,18 @@ func notifyTargets(store *session.Store) {
 	store.PruneNotifications(time.Now())
 }
 
+// The folder of the project the opened store belongs to, where offloaded messages live under biblio/threads/. Threads
+// belong to the launch project, so for a sibling-project tab this is not the folder the tab works in.
+var storeRoot string
+
 func openStore() *session.Store {
-	store, err := session.Open(session.DBPath(), launchProject().ID)
+	p := launchProject()
+	store, err := session.Open(session.DBPath(), p.ID)
 	if err != nil {
 		fail(err)
 	}
+	storeRoot = p.Path
+	store.SetRoot(p.Path)
 	return store
 }
 
@@ -210,9 +219,20 @@ func printThread(store *session.Store, threadID string, parsed threadArgs, heade
 	unread := seen && !parsed.all && parsed.before == 0
 
 	var msgs []session.Message
-	var more bool
+	var more, moreUnread bool
 	if unread {
-		msgs, more, err = store.ReadUnread(threadID, tabID, cursor, parsed.limit)
+		limit := parsed.limit
+		if !parsed.limitGiven {
+			limit = session.MaxUnreadRead
+		}
+		// ReadUnread returns the oldest unread window, so the cursor moved to the newest shown below never passes an
+		// unseen message; what is newer than the window is left for the next read.
+		msgs, more, err = store.ReadUnread(threadID, tabID, cursor, limit)
+		if err == nil && len(msgs) == limit {
+			var newer []session.Message
+			newer, _, err = store.ReadUnread(threadID, tabID, msgs[0].ID, 1)
+			moreUnread = len(newer) > 0
+		}
 	} else {
 		msgs, more, err = store.ReadThread(threadID, parsed.before, parsed.limit)
 	}
@@ -240,7 +260,11 @@ func printThread(store *session.Store, threadID string, parsed threadArgs, heade
 		fmt.Println(session.FormatNothingNew(thread))
 		return
 	}
+	session.ResolveOffloads(storeRoot, msgs)
 	fmt.Println(session.FormatThreadRead(thread, msgs, more, unread))
+	if moreUnread {
+		fmt.Printf("\nnewer unread messages remain: lgrass thread read %s\n", thread.ID)
+	}
 }
 
 func cmdThreadList(args []string) {

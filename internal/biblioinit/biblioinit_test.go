@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-package main
+package biblioinit
 
 import (
 	"os"
@@ -10,16 +10,16 @@ import (
 	"testing"
 )
 
-func TestBiblioInitCreatesLayoutAndIgnoresIt(t *testing.T) {
+func TestInitCreatesLayoutAndIgnoresIt(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("node_modules"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	created, err := biblioInit(root)
+	created, err := Init(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"biblio/scratchpad/", "biblio/laws/", "biblio/handover/", "biblio/books/", "biblio/books/toc.md", "biblio/laws/summary.md", "biblio/handover/whiteboard.md", "biblio/toolbox/", "biblio/ in .gitignore"} {
+	for _, want := range []string{"biblio/scratchpad/", "biblio/laws/", "biblio/handover/", "biblio/books/", "biblio/books/toc.md", "biblio/laws/summary.md", "biblio/handover/whiteboard.md", "biblio/toolbox/", "biblio/threads/", "biblio/ in .gitignore"} {
 		if !slices.Contains(created, want) {
 			t.Errorf("created %v lacks %s", created, want)
 		}
@@ -30,7 +30,7 @@ func TestBiblioInitCreatesLayoutAndIgnoresIt(t *testing.T) {
 	}
 }
 
-func TestBiblioInitKeepsExistingContent(t *testing.T) {
+func TestInitKeepsExistingContent(t *testing.T) {
 	root := t.TempDir()
 	toc := filepath.Join(root, "biblio", "books", "toc.md")
 	if err := os.MkdirAll(filepath.Dir(toc), 0o755); err != nil {
@@ -42,7 +42,7 @@ func TestBiblioInitKeepsExistingContent(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, ".gitignore"), []byte("/biblio/\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	created, err := biblioInit(root)
+	created, err := Init(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestBiblioInitKeepsExistingContent(t *testing.T) {
 	if data, _ := os.ReadFile(toc); string(data) != "some_book [tag]\n" {
 		t.Errorf("toc.md = %q", data)
 	}
-	again, err := biblioInit(root)
+	again, err := Init(root)
 	if err != nil || len(again) != 0 {
 		t.Errorf("second run created %v, err %v", again, err)
 	}

@@ -79,6 +79,8 @@ func printThreadJSON(store *session.Store, threadID string, parsed threadArgs) {
 	if err != nil {
 		fail(err)
 	}
+	// The app shows a long message whole, so the file's text replaces the stored first line.
+	msgs = session.HydrateOffloads(storeRoot, msgs)
 	labels := map[string]string{}
 	if thread.GroupID != 0 {
 		members, err := store.GroupMembers(thread.GroupID)

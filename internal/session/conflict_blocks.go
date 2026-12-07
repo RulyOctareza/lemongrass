@@ -40,6 +40,11 @@ type Verdict struct {
 	Text     string `json:"text,omitempty"`
 	Question int64  `json:"question,omitempty"`
 	Digest   string `json:"digest,omitempty"`
+	// A text over MaxMessageRunes lives in TextFile, relative to biblio/, and Text keeps its clipped first line.
+	// TextMissing is set only on a hydrated copy whose file is gone.
+	TextFile    string `json:"textFile,omitempty"`
+	TextChars   int    `json:"textChars,omitempty"`
+	TextMissing bool   `json:"textMissing,omitempty"`
 }
 
 // Verdicts is the structured part of a verdicts message: the human's verdicts on blocks of one file.
@@ -109,9 +114,6 @@ func validateVerdict(v Verdict) error {
 		if strings.TrimSpace(v.Text) == "" {
 			return fmt.Errorf("session: the %s verdict on block %d has no text", v.Verdict, v.Block)
 		}
-		if n := utf8.RuneCountInString(v.Text); n > MaxMessageRunes {
-			return fmt.Errorf("session: the text on block %d is %d characters and the cap is %d", v.Block, n, MaxMessageRunes)
-		}
 	default:
 		return fmt.Errorf("session: %q is not a verdict", v.Verdict)
 	}
@@ -130,6 +132,8 @@ func (s *Store) PostVerdicts(scope string, batch Verdicts, quiet bool) (Message,
 		return Message{}, fmt.Errorf("session: a verdicts batch holds 1 to %d verdicts", maxVerdicts)
 	}
 	for i := range batch.Verdicts {
+		// Only lemongrass sets these, when it saves a long text to its file.
+		batch.Verdicts[i].TextFile, batch.Verdicts[i].TextChars, batch.Verdicts[i].TextMissing = "", 0, false
 		batch.Verdicts[i].Text = strings.TrimSpace(batch.Verdicts[i].Text)
 		if err := validateVerdict(batch.Verdicts[i]); err != nil {
 			return Message{}, err
@@ -165,8 +169,11 @@ func (s *Store) PostVerdicts(scope string, batch Verdicts, quiet bool) (Message,
 	if !quiet {
 		to = []string{thread.Assignee}
 	}
-	msg, err := insertMessage(tx, s.projectID, thread.ID, HumanAuthor, verdictsSummary(batch), to, to, messageMeta{kind: MessageVerdicts, data: string(data)}, now())
+	msg, err := s.insertMessage(tx, thread.ID, HumanAuthor, verdictsSummary(batch), to, to, messageMeta{kind: MessageVerdicts, data: string(data)}, now())
 	if err != nil {
+		return Message{}, err
+	}
+	if err := s.offloadVerdicts(tx, &msg, batch); err != nil {
 		return Message{}, err
 	}
 	return msg, tx.Commit()
@@ -328,10 +335,10 @@ func formatBlockMessage(m Message) (suffix string, body string) {
 	case MessageDecision, MessageQuestion:
 		var r BlockReport
 		if json.Unmarshal([]byte(m.Data), &r) != nil {
-			return " " + m.Kind, m.Body
+			return " " + m.Kind, displayBody(m)
 		}
 		suffix = fmt.Sprintf(" %s on %s block %d", m.Kind, r.Path, r.Block)
-		body = m.Body
+		body = displayBody(m)
 		for i, o := range r.Options {
 			body += fmt.Sprintf("\n  option %d: %s", i+1, o)
 		}
@@ -339,18 +346,19 @@ func formatBlockMessage(m Message) (suffix string, body string) {
 	case MessageVerdicts:
 		var batch Verdicts
 		if json.Unmarshal([]byte(m.Data), &batch) != nil {
-			return " verdicts", m.Body
+			return " verdicts", displayBody(m)
 		}
 		lines := make([]string, len(batch.Verdicts))
 		for i, v := range batch.Verdicts {
-			lines[i] = formatVerdict(v)
+			lines[i] = formatVerdict(v, m.biblioDir)
 		}
 		return " verdicts on " + batch.Path, strings.Join(lines, "\n")
 	}
-	return "", m.Body
+	return "", displayBody(m)
 }
 
-func formatVerdict(v Verdict) string {
+func formatVerdict(v Verdict, biblioDir string) string {
+	v.Text = verdictText(v, biblioDir)
 	switch v.Verdict {
 	case VerdictAccepted:
 		return fmt.Sprintf("block %d: accepted, keep it exactly as is", v.Block)

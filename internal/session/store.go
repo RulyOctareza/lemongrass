@@ -17,6 +17,7 @@ import (
 type Store struct {
 	db        *sql.DB
 	projectID string
+	root      string // set by SetRoot; empty looks the project up by id
 }
 
 const schema = `

@@ -379,3 +379,24 @@ func TestColdHoldKeepsRowsOwedWithoutRetry(t *testing.T) {
 		t.Error("the rows are no longer owed")
 	}
 }
+
+// A thread whose line is still in a busy tab's input gets no second line from the service: the new message waits for
+// the hook, and only an idle tab past the retype window gets one rescue line.
+func TestServiceTypesOneLinePerThreadUntilTheTabIsIdle(t *testing.T) {
+	store := openStore(t)
+	id, _ := store.CreateThread(tabAuthor, "Review", "a !>>"+tabClaude+"<<!")
+	rec := &recorder{store: store}
+	d := &Deliverer{Store: store, Nudge: rec.nudge}
+	if typed, _ := d.DeliverTab(tabClaude); !typed {
+		t.Fatal("first message not typed")
+	}
+	store.SetActiveTabState(tabClaude, session.StateWorking)
+	store.PostMessage(tabAuthor, id, "b !>>"+tabClaude+"<<!")
+	d.DeliverPending()
+	if typed, _ := d.DeliverTab(tabClaude); typed || rec.count() != 1 {
+		t.Errorf("typed %q, want the gated thread left to the hook", rec.texts)
+	}
+	if surfaced, _ := store.SurfaceableAtTool(tabClaude); len(surfaced.Threads) != 1 || surfaced.Threads[0].You.Count != 1 {
+		t.Errorf("hook context = %+v, want the new message", surfaced.Threads)
+	}
+}

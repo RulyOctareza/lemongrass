@@ -9,9 +9,19 @@ export interface TreeWatch {
 }
 
 // Calls onChange for any change below root, and onError once root itself can no longer be watched.
-export function watchTree(root: string, onChange: () => void, onError: () => void): TreeWatch {
-  if (process.platform === 'linux') return watchDirs(root, onChange, onError)
-  const watcher = watch(root, { recursive: true }, onChange)
+// A direct child of root named in ignored is neither watched nor reported, for folders the tree
+// never shows.
+export function watchTree(
+  root: string,
+  onChange: () => void,
+  onError: () => void,
+  ignored: readonly string[] = []
+): TreeWatch {
+  if (process.platform === 'linux') return watchDirs(root, onChange, onError, ignored)
+  const watcher = watch(root, { recursive: true }, (_event, filename) => {
+    if (filename && ignored.includes(filename.toString().split(sep)[0])) return
+    onChange()
+  })
   watcher.on('error', onError)
   return { close: () => watcher.close() }
 }
@@ -29,7 +39,13 @@ function isRealDir(path: string): boolean {
 // watch reports every change to the entries inside it whatever their inode, so this keeps one
 // non-recursive watch per directory instead, following directories as they appear and go.
 // Symlinked directories are not followed, so a link loop cannot recurse.
-function watchDirs(root: string, onChange: () => void, onError: () => void): TreeWatch {
+function watchDirs(
+  root: string,
+  onChange: () => void,
+  onError: () => void,
+  ignored: readonly string[]
+): TreeWatch {
+  const isIgnored = (dir: string, name: string): boolean => dir === root && ignored.includes(name)
   const dirs = new Map<string, FSWatcher>()
 
   const drop = (dir: string): void => {
@@ -46,6 +62,7 @@ function watchDirs(root: string, onChange: () => void, onError: () => void): Tre
     let watcher: FSWatcher
     try {
       watcher = watch(dir, (event, filename) => {
+        if (filename && isIgnored(dir, filename.toString())) return
         onChange()
         if (event !== 'rename' || !filename) return
         const child = join(dir, filename.toString())
@@ -69,7 +86,8 @@ function watchDirs(root: string, onChange: () => void, onError: () => void): Tre
     } catch {
       return
     }
-    for (const entry of entries) if (entry.isDirectory()) add(join(dir, entry.name))
+    for (const entry of entries)
+      if (entry.isDirectory() && !isIgnored(dir, entry.name)) add(join(dir, entry.name))
   }
 
   add(root)

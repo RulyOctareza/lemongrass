@@ -13,8 +13,12 @@ import (
 )
 
 const (
+	// A longer message is saved to a file under biblio/threads/ rather than refused (see overflow.go).
 	MaxMessageRunes = 2000
 	MaxTitleRunes   = 120
+	// The most unread messages one read returns, oldest first, so a burst is read whole without the cursor passing
+	// anything unseen.
+	MaxUnreadRead = 50
 )
 
 var ErrNoSuchThread = errors.New("session: no such thread in this project")
@@ -72,6 +76,13 @@ type Message struct {
 	Files     []string // submit messages only
 	ReplyTo   int64    // the message of the same thread this one answers, 0 for none
 	Data      string   // JSON for decision, question and verdicts messages, empty otherwise
+	// An offloaded message: its file relative to biblio/ and its length in characters, Body then holding the clipped
+	// first line. BodyPath and BodyMissing are filled at read time by ResolveOffloads.
+	BodyFile    string
+	BodyChars   int
+	BodyPath    string
+	BodyMissing bool
+	biblioDir   string // set by ResolveOffloads, for the verdict files the formatter resolves
 }
 
 // The parts of a message beyond its author and body, zero for a plain message.
@@ -86,9 +97,6 @@ type messageMeta struct {
 func validateMessage(body string) error {
 	if strings.TrimSpace(body) == "" {
 		return errors.New("session: message is empty")
-	}
-	if n := utf8.RuneCountInString(body); n > MaxMessageRunes {
-		return fmt.Errorf("session: message is %d characters and the cap is %d, put the long content in a scratchpad note and post a pointer to it", n, MaxMessageRunes)
 	}
 	return nil
 }
@@ -131,7 +139,7 @@ func (s *Store) CreateThread(tabID, title, content string) (string, error) {
 	if _, err := tx.Exec(`INSERT INTO lg_threads (id, project_id, title, created_by, created_at) VALUES (?, ?, ?, ?, ?)`, threadID, s.projectID, title, tabID, ts); err != nil {
 		return "", err
 	}
-	if _, err := insertMessage(tx, s.projectID, threadID, tabID, content, mentions, mentions, messageMeta{}, ts); err != nil {
+	if _, err := s.insertMessage(tx, threadID, tabID, content, mentions, mentions, messageMeta{}, ts); err != nil {
 		return "", err
 	}
 	return threadID, tx.Commit()
@@ -174,7 +182,7 @@ func (s *Store) PostSystemMessage(threadID string, content string) (Message, err
 	}
 	defer tx.Rollback()
 
-	msg, err := insertMessage(tx, s.projectID, threadID, SystemAuthor, content, nil, notify, messageMeta{}, now())
+	msg, err := s.insertMessage(tx, threadID, SystemAuthor, content, nil, notify, messageMeta{}, now())
 	if err != nil {
 		return Message{}, err
 	}
@@ -212,7 +220,7 @@ func (s *Store) PostMessage(tabID string, threadID string, content string) (Mess
 	}
 	defer tx.Rollback()
 
-	msg, err := insertMessage(tx, s.projectID, threadID, tabID, content, mentions, notify, messageMeta{}, now())
+	msg, err := s.insertMessage(tx, threadID, tabID, content, mentions, notify, messageMeta{}, now())
 	if err != nil {
 		return Message{}, err
 	}
@@ -231,8 +239,14 @@ func notificationKind(target string, mentions []string) string {
 	}
 }
 
-// Every tab in notify except the author gets a pending notification, and mentions are recorded on the message.
-func insertMessage(tx *sql.Tx, projectID string, threadID string, tabID, body string, mentions, notify []string, meta messageMeta, ts string) (Message, error) {
+// Every tab in notify except the author gets a pending notification, and mentions are recorded on the message. Mentions
+// come from the full body, so an over-cap body is saved to its file only after they are resolved.
+func (s *Store) insertMessage(tx *sql.Tx, threadID string, tabID, body string, mentions, notify []string, meta messageMeta, ts string) (Message, error) {
+	projectID := s.projectID
+	full := ""
+	if overCap(body) {
+		full, body = body, clipFirstLine(body)
+	}
 	if meta.kind == "" {
 		meta.kind = MessagePlain
 	}
@@ -279,7 +293,13 @@ func insertMessage(tx *sql.Tx, projectID string, threadID string, tabID, body st
 			return Message{}, err
 		}
 	}
-	return Message{ID: id, ThreadID: threadID, TabID: tabID, Body: body, CreatedAt: ts, Mentions: mentions, Kind: meta.kind, Anchor: meta.anchor, Files: meta.files, ReplyTo: meta.replyTo, Data: meta.data}, nil
+	msg := Message{ID: id, ThreadID: threadID, TabID: tabID, Body: body, CreatedAt: ts, Mentions: mentions, Kind: meta.kind, Anchor: meta.anchor, Files: meta.files, ReplyTo: meta.replyTo, Data: meta.data}
+	if full != "" {
+		if err := s.offloadBody(tx, &msg, full); err != nil {
+			return Message{}, err
+		}
+	}
+	return msg, nil
 }
 
 // An ad hoc thread notifies the mentioned tabs plus every registered tab that has posted to it or been mentioned in it, so a reply reaches the tab it answers without a mention.
@@ -375,19 +395,21 @@ func (s *Store) ThreadByID(id string) (Thread, error) {
 
 // Newest first, at most limit messages older than beforeID (0 for the newest page); more reports whether older ones remain.
 func (s *Store) ReadThread(threadID string, beforeID int64, limit int) (msgs []Message, more bool, err error) {
-	return s.readMessages(threadID, beforeID, 0, "", limit)
+	return s.readMessages(threadID, beforeID, 0, "", limit, false)
 }
 
-// Newest first, at most limit messages newer than afterID that tabID did not write; more reports whether older ones remain, read or not.
+// The oldest limit messages newer than afterID that tabID did not write, returned newest first; more reports whether
+// older ones remain, read or not. Taking the oldest window means a cursor moved to the newest message shown never passes
+// an unread one: what is left over is newer, and the next unread read returns it.
 func (s *Store) ReadUnread(threadID string, tabID string, afterID int64, limit int) (msgs []Message, more bool, err error) {
-	return s.readMessages(threadID, 0, afterID, tabID, limit)
+	return s.readMessages(threadID, 0, afterID, tabID, limit, true)
 }
 
-func (s *Store) readMessages(threadID string, beforeID, afterID int64, excludeTab string, limit int) (msgs []Message, more bool, err error) {
+func (s *Store) readMessages(threadID string, beforeID, afterID int64, excludeTab string, limit int, oldestFirst bool) (msgs []Message, more bool, err error) {
 	if limit < 1 {
 		limit = 1
 	}
-	query := `SELECT id, thread_id, tab_id, body, created_at, kind, anchor_path, anchor_start, anchor_end, anchor_quote, anchor_pane, anchor_block, files, reply_to, data FROM lg_messages WHERE thread_id = ?`
+	query := `SELECT id, thread_id, tab_id, body, created_at, kind, anchor_path, anchor_start, anchor_end, anchor_quote, anchor_pane, anchor_block, files, reply_to, data, body_file, body_chars FROM lg_messages WHERE thread_id = ?`
 	args := []interface{}{threadID}
 	if beforeID > 0 {
 		query += ` AND id < ?`
@@ -401,7 +423,11 @@ func (s *Store) readMessages(threadID string, beforeID, afterID int64, excludeTa
 		query += ` AND tab_id != ?`
 		args = append(args, excludeTab)
 	}
-	query += ` ORDER BY id DESC LIMIT ?`
+	if oldestFirst {
+		query += ` ORDER BY id ASC LIMIT ?`
+	} else {
+		query += ` ORDER BY id DESC LIMIT ?`
+	}
 	args = append(args, limit)
 
 	rows, err := s.db.Query(query, args...)
@@ -415,8 +441,9 @@ func (s *Store) readMessages(threadID string, beforeID, afterID int64, excludeTa
 		var start, end, block sql.NullInt64
 		var files string
 		var replyTo sql.NullInt64
-		var data sql.NullString
-		if err := rows.Scan(&m.ID, &m.ThreadID, &m.TabID, &m.Body, &m.CreatedAt, &m.Kind, &path, &start, &end, &quote, &pane, &block, &files, &replyTo, &data); err != nil {
+		var data, bodyFile sql.NullString
+		var bodyChars sql.NullInt64
+		if err := rows.Scan(&m.ID, &m.ThreadID, &m.TabID, &m.Body, &m.CreatedAt, &m.Kind, &path, &start, &end, &quote, &pane, &block, &files, &replyTo, &data, &bodyFile, &bodyChars); err != nil {
 			return nil, false, err
 		}
 		if path.Valid {
@@ -427,10 +454,17 @@ func (s *Store) readMessages(threadID string, beforeID, afterID int64, excludeTa
 		}
 		m.ReplyTo = replyTo.Int64
 		m.Data = data.String
+		m.BodyFile = bodyFile.String
+		m.BodyChars = int(bodyChars.Int64)
 		msgs = append(msgs, m)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, false, err
+	}
+	if oldestFirst {
+		for i, j := 0, len(msgs)-1; i < j; i, j = i+1, j-1 {
+			msgs[i], msgs[j] = msgs[j], msgs[i]
+		}
 	}
 	if len(msgs) > 0 {
 		var older int

@@ -28,6 +28,7 @@ var migrations = []func(execer) error{
 	migrateV8,
 	migrateV9,
 	migrateV10,
+	migrateV11,
 }
 
 // Version 1 is the schema as it stood before the store was versioned, applied idempotently so a store from any earlier release lands on the same tables.
@@ -160,6 +161,16 @@ CREATE TABLE lg_group_focus (
 	focus_project_id TEXT NOT NULL,
 	updated_at TEXT NOT NULL
 );
+`)
+	return err
+}
+
+// Version 11 lets a message too long for the store live in a file under biblio/: body_file is its path relative to
+// biblio/ and body_chars its length, while body keeps the clipped first line. Both are null on existing rows.
+func migrateV11(db execer) error {
+	_, err := db.ExecContext(context.Background(), `
+ALTER TABLE lg_messages ADD COLUMN body_file TEXT;
+ALTER TABLE lg_messages ADD COLUMN body_chars INTEGER;
 `)
 	return err
 }

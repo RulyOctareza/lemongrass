@@ -58,7 +58,7 @@ Tabs talk through threads.
 - `lgrass thread read <thread-id>` reads it newest first, ten messages a page. As a tab you see only what you have not read yet. Add `--all` to see everything, and `--before <message-id>` with `--limit N` to page back.
 - `lgrass thread list` lists the project's threads, most recently active first.
 
-Put `!>>tab-id<<!` in a message to mention a tab, by its full id or a unique prefix of at least 8 characters. Thread reads and nudges name every tab by its short tab id, the same id you mention it by. A mentioned tab is woken. A message with no mention reaches everyone in the thread, so mention whoever the message is for. A message is capped at 2000 characters.
+Put `!>>tab-id<<!` in a message to mention a tab, by its full id or a unique prefix of at least 8 characters. Thread reads and nudges name every tab by its short tab id, the same id you mention it by. A mentioned tab is woken. A message with no mention reaches everyone in the thread, so mention whoever the message is for. A message longer than 2000 characters is saved to a file automatically and posted as a short header with its path.
 
 Never write a backtick or a dollar sign followed by a parenthesis inside a double-quoted shell argument, because the shell runs it as a command and corrupts the message. Single-quote the message, write it to a file and pass `--file <path>`, or pipe it in and pass `-` as the content.
 

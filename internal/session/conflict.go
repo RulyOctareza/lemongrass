@@ -221,7 +221,7 @@ func (s *Store) postHumanMessages(scope string, msgs []HumanMessage, wake bool) 
 				return nil, err
 			}
 		}
-		msg, err := insertMessage(tx, s.projectID, thread.ID, HumanAuthor, m.Body, assignee, assignee, messageMeta{anchor: m.Anchor, replyTo: m.ReplyTo}, now())
+		msg, err := s.insertMessage(tx, thread.ID, HumanAuthor, m.Body, assignee, assignee, messageMeta{anchor: m.Anchor, replyTo: m.ReplyTo}, now())
 		if err != nil {
 			return nil, err
 		}
@@ -311,7 +311,7 @@ func (s *Store) insertConflictMessage(tabID, threadID, body string, meta message
 		return Message{}, err
 	}
 	defer tx.Rollback()
-	msg, err := insertMessage(tx, s.projectID, threadID, tabID, body, nil, nil, meta, now())
+	msg, err := s.insertMessage(tx, threadID, tabID, body, nil, nil, meta, now())
 	if err != nil {
 		return Message{}, err
 	}
