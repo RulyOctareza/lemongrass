@@ -25,7 +25,7 @@ func TestManualsRender(t *testing.T) {
 		"write book":       {"# Writing to the books", "Split.", "**Merge**", "**Rename**", "**Retag**", "`warning:`", "## Writing a chapter\n\nA chapter records how the system works", "toc.md"},
 		"write debug":      {"# Writing debug.md", "root cause"},
 		"write handover":   {"# Writing a handover", "biblio/handover/<slug>.md", "## Status (authoritative", "N. <slug> [tags] -> <slug>.md"},
-		"write law":        {"explicit yes", "biblio/laws/summary.md", "Never write a law to memory"},
+		"write law":        {"explicit yes", "that wording", "biblio/laws/summary.md", "Never write a law to memory"},
 		"write prd":        {"# Writing prd.md", "biblio/scratchpad/<slug>/prd.md", "## Problem", "### Open decisions", "- [ ] User approval"},
 		"write recon":      {"# Writing recon.md", "still open"},
 	}

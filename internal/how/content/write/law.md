@@ -1,6 +1,6 @@
 # Writing a law
 
-Write a law only after the user said an explicit yes to it in chat. A question, a reword request or silence is not a yes: revise and offer again. After a no, never offer it again.
+Before writing anything, show the law in chat exactly as it will be written: the rule in one sentence, then Why and How to apply. Write it only after the user says an explicit yes to that wording. A request to create a law is not a yes to wording the user has not seen yet. A question, a reword request or silence is not a yes either: revise and show it again. After a no, never offer it again.
 
 1. Write `biblio/laws/<slug>.md`, the slug in snake_case:
 
