@@ -19,6 +19,8 @@ func TestManualsRender(t *testing.T) {
 		"git resolve":      {"lgrass git conflict show", "lgrass git conflict decide", "lgrass git conflict ask", "lgrass git conflict submit", "never stage"},
 		"leader create":    {"lgrass workgroup create <config>", "lgrass how thinker start", "lgrass how task close <slug>", "lgrass how task handover <slug>"},
 		"thinker start":    {"lgrass workgroup thread", "wait for the leader's go"},
+		"testing web":      {"lgrass rester <short-id> info", "network --failed", "console --errors", "biblio/scratchpad/<slug>/evidence/<name>.mp4", "record stop", "lgrass rester <short-id> close"},
+		"testing mobile":   {"lgrass device tree", "tap --text", "Device pane", "lgrass lang flutter", "tell the human before you start one", "biblio/scratchpad/<slug>/evidence/<name>.mp4", "lgrass device close"},
 		"write activities": {"# Writing activities.md", "- YYYY-MM-DD: <what happened>", "never a transcript"},
 		"write book":       {"# Writing to the books", "Split.", "**Merge**", "**Rename**", "**Retag**", "`warning:`", "## Writing a chapter\n\nA chapter records how the system works", "toc.md"},
 		"write debug":      {"# Writing debug.md", "root cause"},

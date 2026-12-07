@@ -243,13 +243,13 @@ func TestOnlyReadOnlyLgrassCommandsAreAccepted(t *testing.T) {
 	accepted := []string{
 		"lgrass how write chapter", "lgrass how work task some-slug", "lgrass thread read a1b2c3 --all", "lgrass thread list",
 		"lgrass workgroup thread", "lgrass workgroup list", "lgrass session list", "lgrass session tabs list",
-		"lgrass biblio log books", "lgrass biblio show 12 books/toc.md", "lgrass rester ab12cd34 users", "lgrass tips list", "lgrass version",
+		"lgrass biblio log books", "lgrass biblio show 12 books/toc.md", "lgrass rester ab12cd34 users", "lgrass version",
 	}
 	refused := []string{
 		"ls", "lgrass", "/usr/bin/lgrass how write chapter", "lgrass how", "lgrass how write", "lgrass how write burn", "lgrass how book write", "lgrass how nothing write",
 		"lgrass sign i-write-memory", "lgrass replay 3", "lgrass workgroup create c.yaml", "lgrass workgroup disband 1", "lgrass workgroup add c.yaml",
-		"lgrass thread post a1b2c3 hi", "lgrass thread create t c", "lgrass tips add x", "lgrass db ab12 --sql x",
-		"lgrass rester ab12 get /x", "lgrass rester ab12 flush", "lgrass rester ab12 info --out f", "lgrass device tap --text x", "lgrass flutter test",
+		"lgrass thread post a1b2c3 hi", "lgrass thread create t c", "lgrass tips list", "lgrass tips add x", "lgrass db ab12 --sql x",
+		"lgrass rester ab12 get /x", "lgrass rester ab12 flush", "lgrass rester ab12 info --out f", "lgrass device tap --text x", "lgrass flutter test", "lgrass lang flutter test",
 		"lgrass how write chapter; rm x", "lgrass how write chapter && ls", "lgrass how write chapter > f", "lgrass thread read $(id)", "lgrass how write chapter \\",
 		"lgrass how work task " + strings.Repeat("x", MaxCommandRunes),
 	}

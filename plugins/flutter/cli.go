@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-package main
+package flutter
 
 import (
 	"context"
@@ -9,15 +9,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/faizalv/lemongrass/internal/android"
-	"github.com/faizalv/lemongrass/internal/flutter"
+	"github.com/faizalv/lemongrass/plugins/sdk"
 )
 
-const flutterUsage = `usage: lgrass flutter <command>   (run inside a Flutter project)
+const flutterUsage = `usage: lgrass lang flutter <command>   (run inside a Flutter project)
 
   run [--device <serial>] [--flavor <name>] [--target <file>] [--wait 8m] [-- <flutter run args>]
                                      Builds and starts the app in debug mode on the phone and keeps it
@@ -35,11 +33,24 @@ const flutterUsage = `usage: lgrass flutter <command>   (run inside a Flutter pr
                                      HTTP calls the running app made, newest first; --id shows one call
                                      with headers and bodies. Auth headers and cookies are redacted`
 
-func cmdFlutter(args []string) {
-	if err := runFlutter(context.Background(), args); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+// host is what lemongrass offers this run. lgrass runs one plugin command per process, so Run sets it once before
+// anything reads it.
+var host sdk.Host
+
+// Plugin is the Flutter plugin lgrass lang registers.
+var Plugin sdk.Plugin = plugin{}
+
+type plugin struct{}
+
+func (plugin) Name() string { return "flutter" }
+
+func (plugin) Summary() string {
+	return "Runs a Flutter project's app on the phone and its tests, from inside the project"
+}
+
+func (plugin) Run(ctx context.Context, h sdk.Host, args []string) error {
+	host = h
+	return runFlutter(ctx, args)
 }
 
 // splitPassthrough separates lgrass flags from the arguments after --, which go to flutter as is.
@@ -56,9 +67,6 @@ func runFlutter(ctx context.Context, args []string) error {
 	if len(args) > 0 && args[0] == "_serve" {
 		return flutterServe(args[1:])
 	}
-	if len(args) > 0 && args[0] == "_interrupt" {
-		return flutterInterrupt(args[1:])
-	}
 	own, passthrough := splitPassthrough(args)
 	f, err := parseCLIFlags(own, "device", "flavor", "target", "wait", "name", "id", "limit")
 	if err != nil {
@@ -71,7 +79,7 @@ func runFlutter(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	project, err := flutter.FindProject(cwd)
+	project, err := FindProject(cwd)
 	if err != nil {
 		return err
 	}
@@ -81,7 +89,7 @@ func runFlutter(ctx context.Context, args []string) error {
 	case "status":
 		return flutterStatus(project)
 	case "reload", "restart", "stop":
-		message, err := flutter.Control(project, command)
+		message, err := Control(project, command)
 		if err != nil {
 			return err
 		}
@@ -120,24 +128,25 @@ func flavorArgs(project string, f cliFlags) []string {
 }
 
 func flutterRun(ctx context.Context, project string, f cliFlags, passthrough []string) error {
-	client, err := android.Open(ctx, f.values["device"])
+	client, err := host.Device().Open(ctx, f.values["device"])
 	if err != nil {
 		return err
 	}
+	host.IPC().DeviceActive()
 	wait, err := f.duration("wait", 8*time.Minute)
 	if err != nil {
 		return err
 	}
-	self, err := os.Executable()
+	self, err := host.Executable()
 	if err != nil {
 		return err
 	}
 	args := append(flavorArgs(project, f), passthrough...)
-	if err := flutter.Spawn(self, project, client.Serial, args); err != nil {
+	if err := Spawn(self, project, client.Serial(), args); err != nil {
 		return err
 	}
-	fmt.Printf("building and starting on %s: flutter run %s\n", client.Serial, strings.Join(args, " "))
-	s, err := flutter.Wait(project, wait)
+	fmt.Printf("building and starting on %s: flutter run %s\n", client.Serial(), strings.Join(args, " "))
+	s, err := Wait(project, wait)
 	if err != nil {
 		return err
 	}
@@ -145,27 +154,27 @@ func flutterRun(ctx context.Context, project string, f cliFlags, passthrough []s
 }
 
 func flutterStatus(project string) error {
-	dir, err := flutter.StateDir(project)
+	dir, err := StateDir(project)
 	if err != nil {
 		return err
 	}
-	s, err := flutter.ReadState(dir)
+	s, err := ReadState(dir)
 	if errors.Is(err, os.ErrNotExist) {
-		fmt.Println("lgrass: no app has been run from this project. Start one with lgrass flutter run")
+		fmt.Println("lgrass: no app has been run from this project. Start one with lgrass lang flutter run")
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if (s.Status == flutter.StatusBuilding || s.Status == flutter.StatusStarted) && !flutter.Alive(s) && s.PID > 0 {
-		s.Status = flutter.StatusStopped
+	if (s.Status == StatusBuilding || s.Status == StatusStarted) && !Alive(s) && s.PID > 0 {
+		s.Status = StatusStopped
 		s.Message = "the run supervisor is gone"
 	}
 	return printRunState(project, s)
 }
 
-func printRunState(project string, s flutter.RunState) error {
-	dir, err := flutter.StateDir(project)
+func printRunState(project string, s RunState) error {
+	dir, err := StateDir(project)
 	if err != nil {
 		return err
 	}
@@ -179,12 +188,12 @@ func printRunState(project string, s flutter.RunState) error {
 	if s.VMService != "" {
 		fmt.Printf("vm service: %s\n", s.VMService)
 	}
-	fmt.Printf("log: %s\n", flutter.LogPath(dir))
+	fmt.Printf("log: %s\n", LogPath(dir))
 	switch s.Status {
-	case flutter.StatusBuilding:
-		fmt.Println("still building. Check again with lgrass flutter status")
-	case flutter.StatusFailed:
-		return errors.New("flutter: the run failed, the end of the log:\n" + tail(flutter.LogPath(dir), 25))
+	case StatusBuilding:
+		fmt.Println("still building. Check again with lgrass lang flutter status")
+	case StatusFailed:
+		return errors.New("flutter: the run failed, the end of the log:\n" + tail(LogPath(dir), 25))
 	}
 	return nil
 }
@@ -201,24 +210,11 @@ func tail(path string, lines int) string {
 	return strings.Join(all, "\n")
 }
 
-// flutterServe is the detached supervisor flutter.Spawn starts; it is not meant to be run by hand.
+// flutterServe is the detached supervisor Spawn starts; it is not meant to be run by hand.
 func flutterServe(args []string) error {
 	own, passthrough := splitPassthrough(args)
 	if len(own) != 2 {
-		return errors.New("usage: lgrass flutter _serve <project> <serial> -- <flutter run args>")
+		return errors.New("usage: lgrass lang flutter _serve <project> <serial> -- <flutter run args>")
 	}
-	return flutter.Serve(own[0], own[1], passthrough, flutter.EnableHTTPProfiling)
-}
-
-// flutterInterrupt is the Windows helper a recording's Stop starts to send scrcpy its Ctrl+C; it is not meant to be
-// run by hand.
-func flutterInterrupt(args []string) error {
-	if len(args) != 1 {
-		return errors.New("usage: lgrass flutter _interrupt <scrcpy pid>")
-	}
-	pid, err := strconv.Atoi(args[0])
-	if err != nil || pid <= 0 {
-		return errors.New("usage: lgrass flutter _interrupt <scrcpy pid>")
-	}
-	return flutter.Interrupt(pid)
+	return Serve(own[0], own[1], passthrough, EnableHTTPProfiling)
 }

@@ -118,20 +118,15 @@ A channel granted the performance views lets you SELECT from them by name in the
 ### Using a web channel
 
 <!-- claude codex -->
-A web channel is a browser you drive to test a web app as a named user. Run `lgrass rester <short-id> info` first: its `type` says `web` or `api`, and each type refuses the other's commands. Only a Claude or Codex tab can drive it. `open <path> --user <name>` logs that user in from the rester's saved steps, and no password reaches you. `snapshot` lists the page with refs such as `e12`, and `click <ref>`, `type <ref> <text>`, `press`, `wait`, `network`, `console` and `screenshot --out <file>` act on it. Every result starts with `as <user>`, and after a failed login no user is active until a switch succeeds. Secrets are always stripped from what you read. Refs change after every action, so use the newest. Run `lgrass rester --help` for every flag.
+A web channel is a browser you drive to test a web app as a named user. Run `lgrass rester <short-id> info` first: its `type` says `web` or `api`, and each type refuses the other's commands. Only a Claude or Codex tab can drive it. `open <path> --user <name>` logs that user in from the rester's saved steps, and no password reaches you. `snapshot` lists the page with refs such as `e12`, and `click <ref>`, `type <ref> <text>`, `press`, `wait`, `network`, `console`, `screenshot` and `record` act on it, with `close` to end the browser when you are done. Every result starts with `as <user>`, and after a failed login no user is active until a switch succeeds. Secrets are always stripped from what you read. Refs change after every action, so use the newest. Run `lgrass how testing web` before testing a web flow, and `lgrass rester --help` for every flag.
 <!-- end -->
 <!-- agy -->
-A web channel is a browser you drive to test a web app as a named user. Run `lgrass rester <short-id> info` first: its `type` says `web` or `api`, and each type refuses the other's commands. Only a Claude, Codex or Antigravity tab can drive it. For an app behind a channel, use it rather than your own browser tools, because only the channel logs a user in without a password reaching you. `open <path> --user <name>` logs that user in from the rester's saved steps, and no password reaches you. `snapshot` lists the page with refs such as `e12`, and `click <ref>`, `type <ref> <text>`, `press`, `wait`, `network`, `console` and `screenshot --out <file>` act on it. Every result starts with `as <user>`, and after a failed login no user is active until a switch succeeds. Secrets are always stripped from what you read. Refs change after every action, so use the newest. Run `lgrass rester --help` for every flag.
+A web channel is a browser you drive to test a web app as a named user. Run `lgrass rester <short-id> info` first: its `type` says `web` or `api`, and each type refuses the other's commands. Only a Claude, Codex or Antigravity tab can drive it. For an app behind a channel, use it rather than your own browser tools, because only the channel logs a user in without a password reaching you. `open <path> --user <name>` logs that user in from the rester's saved steps, and no password reaches you. `snapshot` lists the page with refs such as `e12`, and `click <ref>`, `type <ref> <text>`, `press`, `wait`, `network`, `console`, `screenshot` and `record` act on it, with `close` to end the browser when you are done. Every result starts with `as <user>`, and after a failed login no user is active until a switch succeeds. Secrets are always stripped from what you read. Refs change after every action, so use the newest. Run `lgrass how testing web` before testing a web flow, and `lgrass rester --help` for every flag.
 <!-- end -->
 
-## Android phones and Flutter apps
+## Devices and language plugins
 
-When a task needs an Android phone or a Flutter app, use `lgrass device` and `lgrass flutter` rather than raw `adb` or `flutter`. The human may be watching the same phone live in the Device pane, so everything you do on it shows there.
-
-- `lgrass device` drives a phone connected over USB: `screenshot`, `tree` for the elements on screen with their labels, `tap --text` or `tap --id` to tap one by its label or Flutter Semantics identifier, `swipe`, `type`, `key` and `logs`. Find what to tap with `tree` and tap it by text, not by guessed coordinates.
-- `lgrass flutter`, run inside a Flutter project, keeps the app running in the background (`run` with `--flavor`, `status`, `reload`, `restart`, `stop`), runs tests and prints JSON results (`test`, `report`), recording one clip per test for files under `integration_test/`, and lists the HTTP calls the running app made, with auth headers and cookies redacted (`http`).
-
-Run either with no arguments for its full usage. An integration test run reinstalls the app and removes it from the phone when it ends, taking its data with it, so tell the human before you start one.
+When a task needs an Android phone, use `lgrass device` rather than raw `adb`, and run `lgrass how testing mobile` first. For language and framework tooling, check `lgrass lang` and use `lgrass lang <name>` rather than the raw tool when a plugin covers it.
 
 ## Code comments and books
 
@@ -203,6 +198,7 @@ When to run which:
 - Before you write or restructure anything under `biblio`, such as a PRD, a handover, a law, or a book and its chapters, run `lgrass how write <subject>` for its format. `lgrass how write` lists the subjects.
 - Before you write a script, query or runbook that other work could use again, check `lgrass toolbox list`. To add, update or remove an item, run `lgrass how toolbox <action>`.
 - When you need something only the human can give, a database or HTTP channel or a command the guard refused, run `lgrass how ask request`.
+- Before you verify a flow in a browser or on a phone, run `lgrass how testing web` or `lgrass how testing mobile`.
 - When you add or change an api route or the check that guards it in a project with `.berries/map.yaml`, run `lgrass how berries run` before the task closes. When the human asks for security testing of the app, start with `lgrass how berries map`.
 - When a correction or a repeated mistake might be a standing rule, offer it to the human in chat: the rule in one sentence, then Why and How to apply. Only an explicit yes counts, and after a no you never offer it again. After the yes, run `lgrass how write law`.
 - When a task is paused or handed to someone else, run `lgrass how task handover <slug>`.

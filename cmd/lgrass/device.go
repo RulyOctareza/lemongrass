@@ -29,6 +29,12 @@ const deviceUsage = `usage: lgrass device [--device <serial>] <command>
   type "<text>"                      Types into the focused field, printable ASCII only
   key <back|home|recents|enter|del|tab|up|down|left|right|menu|power|<keycode>>
   logs [--lines 200] [--tag <tag>]   The end of the device log; --tag flutter shows the app's prints
+  record start --out <file.mp4> [--confirm]
+                                     Records the screen to an .mp4 until record stop; the folder must exist,
+                                     and an existing file is replaced only with --confirm
+  record stop                        Stops this tab's recording and prints where it was saved
+  close                              Ends this tab's use of the phone, stopping and saving any recording;
+                                     run it when you are done
 
 --device is needed only when more than one device is connected.`
 
@@ -118,14 +124,31 @@ func runDevice(ctx context.Context, args []string) error {
 		return errors.New(deviceUsage)
 	}
 	command, rest := f.positional[0], f.positional[1:]
-	if command == "list" {
+	switch {
+	case command == "list":
 		return deviceList(ctx)
+	case command == "_interrupt":
+		return deviceInterrupt(rest)
+	case command == "close":
+		if len(rest) != 0 {
+			return errors.New("usage: lgrass device close")
+		}
+		return deviceClose(os.Stdout)
+	case command == "record" && (len(rest) != 1 || (rest[0] != "start" && rest[0] != "stop")):
+		return errors.New("usage: lgrass device record start --out <file.mp4> [--confirm] | record stop")
+	case command == "record" && rest[0] == "stop":
+		defer sendDeviceActivity(deviceActive)
+		return deviceRecordStop(os.Stdout)
 	}
 	client, err := android.Open(ctx, f.values["device"])
 	if err != nil {
 		return err
 	}
+	// Any call that reached a phone marks the tab as using one, whether or not the action itself succeeded.
+	defer sendDeviceActivity(deviceActive)
 	switch command {
+	case "record":
+		return deviceRecordStart(ctx, client, f.values["out"], f.switches["confirm"], os.Stdout)
 	case "screenshot":
 		return deviceScreenshot(ctx, client, f.values["out"])
 	case "tree":
@@ -180,6 +203,20 @@ func runDevice(ctx context.Context, args []string) error {
 	default:
 		return fmt.Errorf("unknown device command %q\n\n%s", command, deviceUsage)
 	}
+}
+
+// deviceInterrupt is the Windows helper a recording's Stop starts to send scrcpy its Ctrl+C; it is not meant to be
+// run by hand.
+func deviceInterrupt(args []string) error {
+	usage := errors.New("usage: lgrass device _interrupt <scrcpy pid>")
+	if len(args) != 1 {
+		return usage
+	}
+	pid, err := strconv.Atoi(args[0])
+	if err != nil || pid <= 0 {
+		return usage
+	}
+	return android.Interrupt(pid)
 }
 
 func deviceList(ctx context.Context) error {

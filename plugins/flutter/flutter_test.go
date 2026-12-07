@@ -136,24 +136,6 @@ func TestSummaryKeepsFailuresUnlessAll(t *testing.T) {
 	}
 }
 
-func TestClipWindowPadsAndClampsAtZero(t *testing.T) {
-	rec := time.Unix(100, 0)
-	from, length := ClipWindow(rec, rec.Add(5*time.Second), rec.Add(8*time.Second))
-	if from != 4*time.Second || length != 5*time.Second {
-		t.Fatalf("window = %s %s", from, length)
-	}
-	from, _ = ClipWindow(rec, rec.Add(200*time.Millisecond), rec.Add(time.Second))
-	if from != 0 {
-		t.Fatalf("from = %s", from)
-	}
-}
-
-func TestClipName(t *testing.T) {
-	if got := ClipName(3, "login: shows an error / on 401"); got != "03-login-shows-an-error-on-401.mp4" {
-		t.Fatalf("ClipName = %s", got)
-	}
-}
-
 func TestDialVMTurnsTheWebsocketURIIntoHTTP(t *testing.T) {
 	vm, err := DialVM("ws://127.0.0.1:59110/-Ap2=/ws")
 	if err != nil || vm.base != "http://127.0.0.1:59110/-Ap2=/" {

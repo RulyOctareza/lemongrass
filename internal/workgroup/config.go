@@ -235,7 +235,7 @@ func checkCommand(raw string) (string, error) {
 		return command, nil
 	}
 	if !readOnlyCommand(args) {
-		return "", errors.New("is not a read-only command a thinker can run before its plan: use lgrass how, thread read or list, workgroup thread or list, session list, session tabs list, biblio log or show, rester <id> info or users, tips list, or version")
+		return "", errors.New("is not a read-only command a thinker can run before its plan: use lgrass how, thread read or list, workgroup thread or list, session list, session tabs list, biblio log or show, rester <id> info or users, or version")
 	}
 	return command, nil
 }
@@ -259,7 +259,6 @@ var readOnlySubcommands = map[string]map[string]bool{
 	"workgroup": {"thread": true, "list": true},
 	"session":   {"list": true},
 	"biblio":    {"log": true, "show": true},
-	"tips":      {"list": true},
 }
 
 // The characters the thinker gate refuses in a plain lgrass command, plus a backslash, so a listed command matches the shell call that runs it word for word.

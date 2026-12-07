@@ -14,6 +14,7 @@ import { orientationLaunch, type OrientationRole } from './orientation'
 import { startupTrimArgs, startupTrimEnv } from './startupTrim'
 import { classifyInput } from './humanInput'
 import { destroyInstance } from './web'
+import { releaseDeviceTab } from './deviceTabs'
 import { resolveShellBinary } from './shellBinary'
 import { agentPath } from './agentPaths'
 import { SHELL_COMMAND, shellTabLaunch } from './shellTab'
@@ -217,7 +218,11 @@ export function registerPtyHandlers(
       if (!shuttingDown) send(getSender(), 'pty:exit', { id, exitCode, signal })
       shells.delete(id)
       // The tab's browser lives only as long as its shell, which is the tab id the web commands arrive with.
-      if (opts.tabId) destroyInstance(opts.tabId)
+      // A phone session is released with it, stopping a device recording the agent left running.
+      if (opts.tabId) {
+        void destroyInstance(opts.tabId)
+        releaseDeviceTab(opts.tabId)
+      }
     })
 
     shells.set(id, {

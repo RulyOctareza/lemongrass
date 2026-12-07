@@ -35,8 +35,6 @@ func main() {
 		cmdRester(os.Args[2:])
 	case "berries":
 		cmdBerries(os.Args[2:])
-	case "tips":
-		cmdTips(os.Args[2:])
 	case "sign":
 		cmdSign(os.Args[2:])
 	case "replay":
@@ -51,8 +49,10 @@ func main() {
 		cmdProject(os.Args[2:])
 	case "device":
 		cmdDevice(os.Args[2:])
+	case "lang":
+		cmdLang(os.Args[2:])
 	case "flutter":
-		cmdFlutter(os.Args[2:])
+		cmdFlutterMoved()
 	case "git":
 		cmdGit(os.Args[2:])
 	case "ask":
@@ -93,11 +93,6 @@ COMMANDS
   workgroup thread [--all] [--before <message-id>] [--limit N]
                                      Reads this tab's workgroup thread, post to it with thread post
   workgroup list [--json]           Live workgroups in this project with their members and tab ids; needs no tab
-
-  tips add "<message>"              Add a project-local custom tip, surfaced alongside the
-                                     built-in ones on the periodic PostToolUse nudge
-  tips list                         List this project's custom tips, with their ids
-  tips remove <id>                  Remove a custom tip by id
 
   sign [--session-id <id>] <word>   Signs a word a deny message names for the current
                                      session until its TTL expires, and prints the word's pledge;
@@ -154,14 +149,13 @@ COMMANDS
                                      recorded lgrass rester calls as the channel's other users and judging each
                                      answer against .berries/map.yaml; lgrass berries alone prints each command
 
-  device [--device <serial>] <list|screenshot|tree|tap|swipe|type|key|logs> ...
+  device [--device <serial>] <list|screenshot|tree|tap|swipe|type|key|logs|record|close> ...
                                      Drives a connected Android phone over adb; lgrass device alone
                                      prints each command. tap --text "<label>" finds the element in the
                                      accessibility tree, which a Flutter app fills from its semantics
 
-  flutter <run|status|reload|restart|stop|test|report|http> ...
-                                     Runs a Flutter project's app on the phone and its tests, from inside
-                                     the project; lgrass flutter alone prints each command
+  lang [<plugin> ...]               Runs an official language or framework plugin, such as lang flutter for a
+                                     Flutter project's app and tests; lgrass lang alone lists the plugins
 
   git conflict show                 Model-facing, for the tab the human handed a conflict to: the operation,
                                      refs, each file's numbered blocks, the human's verdicts, both sides' intent

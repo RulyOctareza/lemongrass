@@ -108,6 +108,7 @@ import type {
   VaultChannelWithShortId,
   WebBounds,
   WebState,
+  DeviceTabActivity,
   VaultRester,
   VaultResterSummary,
   VaultResterUser,
@@ -435,6 +436,8 @@ interface Api {
     control: (id: string, message: Uint8Array) => void
     onPacket: (callback: (packet: DevicePacket) => void) => () => void
     onEnd: (callback: (end: DeviceEnd) => void) => () => void
+    activeTabs: () => Promise<string[]>
+    onTabActivity: (callback: (activity: DeviceTabActivity) => void) => () => void
   }
   resterClient: {
     request: (passphrase: string, call: ResterClientCall) => Promise<ResterClientResult>
@@ -521,6 +524,8 @@ interface Api {
     setBounds: (tabId: string, bounds: WebBounds) => Promise<void>
     detach: (tabId: string) => Promise<void>
     getState: (tabId: string) => Promise<WebState>
+    openTabs: () => Promise<WebState[]>
+    onWatch: (callback: (tabId: string) => void) => () => void
     onState: (callback: (state: WebState) => void) => () => void
   }
   vault: {

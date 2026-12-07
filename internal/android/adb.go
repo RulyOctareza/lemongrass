@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-// Package android drives an Android device over adb for lgrass device and lgrass flutter.
+// Package android drives an Android device over adb for lgrass device and the plugins lgrass lang runs.
 package android
 
 import (

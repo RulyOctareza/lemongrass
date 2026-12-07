@@ -261,6 +261,19 @@ export const DOCS: Record<string, ComponentDoc> = {
     ],
     events: [{ name: 'close', type: '', doc: 'A clean click, or the armed click when dirty.' }]
   },
+  AppTabAction: {
+    name: 'AppTabAction',
+    summary:
+      "A glyph button inside a tab, such as a shortcut to a view the tab's work owns. The glyph takes the tab's text color and only its own 13px of the row; the hover fill reaches past it. Its click never reaches the tab.",
+    props: [
+      {
+        name: 'label',
+        type: 'string',
+        doc: 'Required. Tooltip and aria-label, naming what a click does.'
+      }
+    ],
+    events: [{ name: 'click', type: 'MouseEvent', doc: 'A click, kept from the tab.' }]
+  },
   AppEdgeTab: {
     name: 'AppEdgeTab',
     summary:

@@ -18,8 +18,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/faizalv/lemongrass/internal/ipc"
 )
 
 // Run states written to run.json.
@@ -32,7 +30,7 @@ const (
 
 const restartTimeout = 3 * time.Minute
 
-// RunState is what a running lgrass flutter run supervisor reports about its app.
+// RunState is what a running lgrass lang flutter run supervisor reports about its app.
 type RunState struct {
 	PID       int       `json:"pid"`
 	Serial    string    `json:"serial"`
@@ -52,7 +50,7 @@ func statePath(dir string) string { return filepath.Join(dir, "run.json") }
 func LogPath(dir string) string { return filepath.Join(dir, "run.log") }
 
 // SocketPath is the supervisor's control socket. It lives in the temp dir under a short name
-// because a unix socket path is capped near 104 bytes on macOS; on Windows ipc maps it to a pipe.
+// because a unix socket path is capped near 104 bytes on macOS; on Windows the host maps it to a pipe.
 func SocketPath(project string) string {
 	sum := sha1.Sum([]byte(project))
 	return filepath.Join(os.TempDir(), "lgf-"+hex.EncodeToString(sum[:])[:10]+".sock")
@@ -96,7 +94,7 @@ func Spawn(self, project, serial string, args []string) error {
 		return err
 	}
 	if s, err := ReadState(dir); err == nil && Alive(s) {
-		return fmt.Errorf("flutter: an app is already running on %s from this project (status %s). Use lgrass flutter reload, restart or stop", s.Serial, s.Status)
+		return fmt.Errorf("flutter: an app is already running on %s from this project (status %s). Use lgrass lang flutter reload, restart or stop", s.Serial, s.Status)
 	}
 	// Checked here as well as in the supervisor, so a refused argument is reported to the caller, not to run.log. A
 	// missing SDK is left to the supervisor, which records it in run.json.
@@ -112,7 +110,7 @@ func Spawn(self, project, serial string, args []string) error {
 	defer log.Close()
 	writeState(dir, RunState{Serial: serial, Project: project, Args: args, Status: StatusBuilding, StartedAt: time.Now()})
 	cmd, err := startDetached(func() *exec.Cmd {
-		cmd := exec.Command(self, append([]string{"flutter", "_serve", project, serial, "--"}, args...)...)
+		cmd := exec.Command(self, append([]string{"lang", "flutter", "_serve", project, serial, "--"}, args...)...)
 		cmd.Dir = project
 		cmd.Stdout = log
 		cmd.Stderr = log
@@ -150,9 +148,9 @@ func Wait(project string, timeout time.Duration) (RunState, error) {
 
 // Control sends reload, restart or stop to the supervisor and returns its answer.
 func Control(project, command string) (string, error) {
-	conn, err := ipc.Dial(SocketPath(project), 2*time.Second)
+	conn, err := host.IPC().Dial(SocketPath(project), 2*time.Second)
 	if err != nil {
-		return "", errors.New("flutter: no app is running from this project. Start one with lgrass flutter run")
+		return "", errors.New("flutter: no app is running from this project. Start one with lgrass lang flutter run")
 	}
 	defer conn.Close()
 	_ = conn.SetDeadline(time.Now().Add(restartTimeout + 10*time.Second))
@@ -240,7 +238,7 @@ func Serve(project, serial string, args []string, onStarted func(vmService strin
 	}
 
 	sock := SocketPath(project)
-	listener, err := ipc.Listen(sock)
+	listener, err := host.IPC().Listen(sock)
 	if err != nil {
 		_ = cmd.Process.Kill()
 		sv.fail("control socket: " + err.Error())
@@ -437,7 +435,7 @@ func (sv *supervisor) command(command string) (bool, string) {
 		}
 		sv.mu.Lock()
 		sv.state.Status = StatusStopped
-		sv.state.Message = "stopped by lgrass flutter stop"
+		sv.state.Message = "stopped by lgrass lang flutter stop"
 		writeState(sv.dir, sv.state)
 		sv.mu.Unlock()
 		return true, "stopped"

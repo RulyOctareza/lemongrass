@@ -104,3 +104,35 @@ func TestInsideGitDir(t *testing.T) {
 		}
 	}
 }
+
+func TestSnapshotSkipsEvidence(t *testing.T) {
+	r, work := newTestRepo(t)
+	writeFile(t, work, "scratchpad/task/prd.md", "plan")
+	writeFile(t, work, "scratchpad/task/evidence/flow.mp4", "video")
+	writeFile(t, work, "scratchpad/archive/old/evidence/flow.mp4", "video")
+	writeFile(t, work, "scratchpad/task/notes/evidence/kept.md", "deeper folders of that name are kept")
+
+	mustSnapshot(t, r, nil)
+	want := []string{"scratchpad/task/notes/evidence/kept.md", "scratchpad/task/prd.md"}
+	if got := trackedPaths(t, r); !slices.Equal(got, want) {
+		t.Fatalf("tracked %v, want %v", got, want)
+	}
+}
+
+func TestSnapshotDropsEvidenceTrackedBefore(t *testing.T) {
+	r, work := newTestRepo(t)
+	writeFile(t, work, "scratchpad/task/prd.md", "plan")
+	writeFile(t, work, "scratchpad/task/evidence/flow.mp4", "video")
+	if _, err := r.run(nil, nil, "add", "--all"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.run(nil, []byte("old"), "commit", "--quiet", "--file", "-"); err != nil {
+		t.Fatal(err)
+	}
+
+	writeFile(t, work, "scratchpad/task/prd.md", "plan two")
+	mustSnapshot(t, r, nil)
+	if got := trackedPaths(t, r); !slices.Equal(got, []string{"scratchpad/task/prd.md"}) {
+		t.Fatalf("tracked %v, want only the prd", got)
+	}
+}

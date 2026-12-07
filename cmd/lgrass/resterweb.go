@@ -34,6 +34,9 @@ const resterWebUsage = `web channels:
   lgrass rester <short-id> network <request-id>
   lgrass rester <short-id> console [--errors]
   lgrass rester <short-id> screenshot --out <file-or-directory> [--confirm]
+  lgrass rester <short-id> record start --out <file.mp4> [--confirm]
+  lgrass rester <short-id> record stop
+  lgrass rester <short-id> close
 
 A web channel drives a browser inside the lemongrass app, so these commands only work in a
 lemongrass tab. info shows a channel's type: a web channel takes these commands, flush, info
@@ -108,6 +111,16 @@ screenshot saves a PNG of the page to --out and prints {"saved_to": "...", "size
 refused while the page shows a password field. A directory gets screenshot.png. A file that
 already exists is not replaced unless --confirm is given, and the command stops before taking
 the screenshot when it exists.
+
+record start records the page as an .mp4 to --out until record stop, which prints where it was
+saved, its length and size. The folder must exist, and an existing file is replaced only with
+--confirm. record start opens the page in the app's web tab, since only a shown page can be
+recorded. While the web tab does not show the page, no user is active or the page shows a
+password field, the clip holds its last frame, and record stop says for how long. A recording
+ends on its own after 30 minutes and is saved, and record stop still reports it.
+
+close ends this tab's browser: every user's session and any recording, which is saved first.
+Run it when you are done testing. The next open logs in from the start.
 `
 
 // webCommandSpec says how many positional arguments a web command takes, how many more it may take (-1 for any number), and which flags it accepts. bare flags take no value and are sent as "true".
@@ -133,6 +146,8 @@ var webCommands = map[string]webCommandSpec{
 	"network":    {optional: 1, flags: []string{"--since"}, bare: []string{"--failed"}},
 	"console":    {bare: []string{"--errors"}},
 	"screenshot": {flags: []string{"--out"}, bare: []string{"--confirm"}},
+	"record":     {args: 1, flags: []string{"--out"}, bare: []string{"--confirm"}},
+	"close":      {},
 }
 
 const screenshotName = "screenshot.png"
@@ -241,6 +256,19 @@ func parseWebArgs(args []string) (webCommand, error) {
 		if cmd.flags["out"] == "" {
 			return webCommand{}, fmt.Errorf("%s needs --out <file-or-directory>", name)
 		}
+	case "record":
+		switch cmd.args[0] {
+		case "start":
+			if cmd.flags["out"] == "" {
+				return webCommand{}, fmt.Errorf("record start needs --out <file.mp4>")
+			}
+		case "stop":
+			if len(cmd.flags) > 0 {
+				return webCommand{}, fmt.Errorf("record stop takes no flags")
+			}
+		default:
+			return webCommand{}, fmt.Errorf("record takes start or stop, not %q", cmd.args[0])
+		}
 	case "upload":
 		for i, file := range cmd.args[1:] {
 			abs, err := uploadFile(file)
@@ -336,7 +364,7 @@ func routeOnChannelType(client *agent.Client, args []string, stdout io.Writer) (
 		}
 		return true, execWeb(client, webCommand{shortID: cmd.shortID, command: "flush", args: []string{}, flags: flags}, stdout)
 	}
-	return false, fmt.Errorf("this is a web channel, it takes open, user, snapshot, click, type, press, upload, download, wait, back, reload, network, console, screenshot and flush, not %s. Run lgrass rester --help for their usage", strings.ToLower(args[1]))
+	return false, fmt.Errorf("this is a web channel, it takes open, user, snapshot, click, type, press, upload, download, wait, back, reload, network, console, screenshot, record, close and flush, not %s. Run lgrass rester --help for their usage", strings.ToLower(args[1]))
 }
 
 // execWeb sends cmd through the agent and prints what the model reads. A screenshot is written to --out instead of printed, after the target is checked so an existing file stops the command before the screenshot is taken.
@@ -356,11 +384,26 @@ func execWeb(client *agent.Client, cmd webCommand, stdout io.Writer) error {
 			}
 		}
 	}
-	// --out and --confirm are the CLI's own, the engine never writes files.
+	// --out and --confirm are the CLI's own for a screenshot or a download, whose bytes come back to be written here.
+	// A recording is the one file the engine writes itself, since its frames never cross the socket, so it gets the
+	// checked absolute path and checks it again.
 	flags := map[string]string{}
-	for k, v := range cmd.flags {
-		if k != "out" && k != "confirm" {
+	if cmd.command == "record" {
+		for k, v := range cmd.flags {
 			flags[k] = v
+		}
+		if out != "" {
+			path, err := checkVideoTarget(out, confirm)
+			if err != nil {
+				return err
+			}
+			flags["out"] = path
+		}
+	} else {
+		for k, v := range cmd.flags {
+			if k != "out" && k != "confirm" {
+				flags[k] = v
+			}
 		}
 	}
 	res, err := client.WebCommand(cmd.shortID, tabID, cmd.command, cmd.args, flags)

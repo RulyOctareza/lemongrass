@@ -36,12 +36,20 @@ func nestedRepos(root string) []string {
 	return found
 }
 
-// excludeNested keeps nested repositories out of the history. git add refuses an embedded repository with no commit
-// checked out, which would stop every snapshot, and records one with commits as a bare commit id with none of its
-// files. Tasks may legitimately keep a real repository under biblio, so they are excluded rather than forbidden.
-func (r *Repo) excludeNested() error {
+// evidenceGlobs are the task folders that hold test evidence, mostly .mp4 recordings, in active and archived tasks. A
+// recording is large, binary and taken again rather than restored, so it stays out of the history.
+var evidenceGlobs = []string{"scratchpad/*/evidence", "scratchpad/archive/*/evidence"}
+
+// excludeFromHistory keeps nested repositories and evidence folders out of the history. git add refuses an embedded
+// repository with no commit checked out, which would stop every snapshot, and records one with commits as a bare
+// commit id with none of its files. Tasks may legitimately keep a real repository under biblio, so they are excluded
+// rather than forbidden.
+func (r *Repo) excludeFromHistory() error {
 	nested := nestedRepos(r.workTree)
 	var b strings.Builder
+	for _, glob := range evidenceGlobs {
+		b.WriteString("/" + glob + "/\n")
+	}
 	for _, rel := range nested {
 		b.WriteString("/" + escapeIgnore(rel) + "/\n")
 	}
@@ -52,14 +60,19 @@ func (r *Repo) excludeNested() error {
 	if err := os.WriteFile(filepath.Join(info, "exclude"), []byte(b.String()), 0o600); err != nil {
 		return fmt.Errorf("bibliohistory: %w", err)
 	}
-	if len(nested) == 0 {
-		return nil
-	}
 	// An exclude rule does not apply to paths already in the index, such as a folder committed before a repository
-	// was created inside it, so those are dropped from the index too.
+	// was created inside it or evidence recorded before this rule, so those are dropped from the index too.
 	args := []string{"rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--"}
 	for _, rel := range nested {
 		args = append(args, ":(literal)"+rel)
+	}
+	for _, glob := range evidenceGlobs {
+		if found, _ := filepath.Glob(filepath.Join(r.workTree, filepath.FromSlash(glob))); len(found) > 0 {
+			args = append(args, ":(glob)"+glob+"/**")
+		}
+	}
+	if len(args) == 6 {
+		return nil
 	}
 	_, err := r.run(nil, nil, args...)
 	return err

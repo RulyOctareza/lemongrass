@@ -447,6 +447,7 @@ func TestCloseOffersWorkFilesForTheToolbox(t *testing.T) {
 	task(t, root, "plain", "- [x] done")
 	writeFile(t, root, "biblio/scratchpad/plain/activities.md", "# Activities\n")
 	writeFile(t, root, "biblio/scratchpad/plain/wraps/2026-11-24-2130.md", "# Wrap\n")
+	writeFile(t, root, "biblio/scratchpad/plain/evidence/login-flow.mp4", "video")
 	if out := render(t, root, "task", "close", "plain"); strings.Contains(out, "**Toolbox.**") {
 		t.Errorf("a task with only reserved files got the toolbox step:\n%s", out)
 	}

@@ -161,7 +161,7 @@ func intsToBytes(ints []int) []byte {
 	return out
 }
 
-// FormatHTTPLine prints a call as one line of lgrass flutter http.
+// FormatHTTPLine prints a call as one line of lgrass lang flutter http.
 func FormatHTTPLine(c HTTPCall) string {
 	d := "-"
 	if c.end() != 0 {

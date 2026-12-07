@@ -364,13 +364,7 @@ func hookPostToolUse(store *session.Store, payload hookEvent, projectPath string
 			parts = append(parts, session.FormatNudge(liveness))
 		}
 		if hasBiblio(projectPath) {
-			var userTips []string
-			if tips, err := store.ListTips(); err == nil {
-				for _, t := range tips {
-					userTips = append(userTips, t.Message)
-				}
-			}
-			parts = append(parts, session.RandomTipFrom(userTips))
+			parts = append(parts, session.RandomTip())
 		}
 	}
 

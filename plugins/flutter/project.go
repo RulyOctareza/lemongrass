@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-// Package flutter runs a Flutter project's app and tests for lgrass flutter.
+// Package flutter is the official Flutter plugin, run as lgrass lang flutter: it runs a Flutter project's app and
+// tests on a phone, reaching lemongrass only through plugins/sdk.
 package flutter
 
 import (
@@ -14,8 +15,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-
-	"github.com/faizalv/lemongrass/internal/android"
 )
 
 // FindProject walks up from dir to the directory holding pubspec.yaml.
@@ -71,7 +70,7 @@ func StateDir(project string) (string, error) {
 const batchMeta = "&|<>^%!\"\r\n"
 
 // CheckArgs refuses an argument cmd.exe would read as part of a command when the SDK is a batch file, as flutter.bat
-// is on Windows. The arguments come from the caller of lgrass flutter, so one such as "--dart-define=A=1&calc" would
+// is on Windows. The arguments come from the caller of lgrass lang flutter, so one such as "--dart-define=A=1&calc" would
 // otherwise run a second command that no guard saw.
 func CheckArgs(sdk string, args []string) error {
 	ext := strings.ToLower(filepath.Ext(sdk))
@@ -93,6 +92,6 @@ func Command(sdk string, args ...string) (*exec.Cmd, error) {
 	}
 	cmd := exec.Command(sdk, args...)
 	// flutter runs adb, so it may be the process that starts the adb server.
-	cmd.Env = android.Env(os.Environ())
+	cmd.Env = host.Device().Env(os.Environ())
 	return cmd, nil
 }

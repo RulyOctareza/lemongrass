@@ -18,12 +18,15 @@ import {
   waitUrl
 } from './actions'
 import { runLogin } from './login'
+import { checkRecordTarget, ffmpegEncoder, Recorder, summaryText, type FrameSource } from './record'
+import { checkedDep } from '../deps'
 import { scrubText, secretFieldValues } from './redact'
 import {
   Instance,
   closeHolder,
   dropHost,
   holderWindow,
+  hostOf,
   isHolder,
   setHost,
   updateHostBounds
@@ -65,10 +68,17 @@ export function detachView(tabId: string): void {
   if (active) instances.get(tabId)?.park(active.page)
 }
 
-// Ends a tab's browser: its pages, their sessions and their views. Safe to call for a tab with none.
-export function destroyInstance(tabId: string): void {
-  instances.get(tabId)?.destroy()
+// Every tab with a browser open, for a renderer that loads after the pushes were sent.
+export function openStates(): WebState[] {
+  return [...instances.values()].map((inst) => inst.state())
+}
+
+// Ends a tab's browser: its pages, their sessions and their views, and finishes a running recording, whose
+// summary the promise carries. Safe to call for a tab with none.
+export function destroyInstance(tabId: string): Promise<string> {
+  const inst = instances.get(tabId)
   instances.delete(tabId)
+  return inst?.destroy() ?? Promise.resolve('')
 }
 
 // The holder window counts as a window, so it must go too or the app would not quit when the main one closes.
@@ -87,6 +97,7 @@ export function registerWebHandlers(): void {
   )
   ipcMain.handle('web:detach', (_event, tabId: string) => detachView(tabId))
   ipcMain.handle('web:get-state', (_event, tabId: string) => getState(tabId))
+  ipcMain.handle('web:open-tabs', () => openStates())
 }
 
 function instanceFor(tabId: string, channelId: string): Instance {
@@ -269,6 +280,55 @@ function checkUploadFile(file: string): void {
   if (!regular) throw new WebError(`upload: ${file} is not a regular file`)
 }
 
+// The active page, looked up again on every frame, so a recording follows a user switch. Only a page a Watch
+// tab shows keeps painting; one parked in the hidden holder window paints once and then never again.
+function frameSource(inst: Instance): () => FrameSource | 'hidden' | null {
+  return () => {
+    const page = inst.active?.page
+    if (!page) return null
+    return hostOf(inst.tabId) ? page : 'hidden'
+  }
+}
+
+// Recording needs the page shown, so the shell's Watch tab is opened or focused, which also lets the human see
+// what is recorded.
+function requestWatch(tabId: string): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed() && !isHolder(win)) win.webContents.send('web:watch', tabId)
+  }
+}
+
+async function record(inst: Instance, args: string[], flags: WebFlags): Promise<WebResult> {
+  const sub = args[0] ?? ''
+  if (sub === 'start') {
+    if (inst.recorder?.isRunning())
+      throw new WebError(
+        `record start: already recording to ${inst.recorder.out}, run record stop first`
+      )
+    const out = flags.out ?? ''
+    checkRecordTarget(out, flags.confirm === 'true')
+    activePage(inst)
+    const ffmpeg = await checkedDep('ffmpeg')
+    if (!ffmpeg?.path)
+      throw new WebError(
+        `record start: ${ffmpeg?.message || 'ffmpeg is not installed, Settings under Dependencies checks again'}`
+      )
+    const encoder = await ffmpegEncoder(ffmpeg.path, out)
+    inst.recorder = new Recorder(out, frameSource(inst), encoder)
+    requestWatch(inst.tabId)
+    return {
+      text: `recording to ${out}, shown in the Watch tab, which opened for it; frames are skipped while a password field is visible or no Watch tab shows the page; run record stop to save it`
+    }
+  }
+  if (sub === 'stop') {
+    const recorder = inst.recorder
+    if (!recorder) throw new WebError('record stop: nothing is being recorded')
+    inst.recorder = undefined
+    return { text: summaryText(await recorder.stop()) }
+  }
+  throw new WebError('record: usage: record start --out <file.mp4> [--confirm] | record stop')
+}
+
 function needArgs(command: string, args: string[], count: number, usage: string): void {
   if (args.length < count) throw new WebError(`${command}: missing argument, usage: ${usage}`)
 }
@@ -298,6 +358,7 @@ async function run(
         .join('\n')
     }
   }
+  if (command === 'record') return record(inst, args, flags)
   if (command === 'flush') {
     const flushed = await flush(inst, user)
     return { text: JSON.stringify({ flushed }) }
@@ -395,6 +456,16 @@ async function run(
   throw new WebError(`unknown web command ${command}`)
 }
 
+// close never starts a browser. It waits for a command still running on the tab, then ends the browser.
+async function closeInstance(tabId: string): Promise<WebResult> {
+  const inst = instances.get(tabId)
+  if (!inst) return { text: 'no browser was open' }
+  const scrub = (text: string): string => scrubText(text, inst.secrets, inst.hints)
+  await inst.run(async () => undefined).catch(() => undefined)
+  const saved = await destroyInstance(tabId)
+  return { text: scrub(['closed the browser', saved].filter((part) => part !== '').join('\n')) }
+}
+
 export async function execute(
   tabId: string,
   channelId: string,
@@ -403,6 +474,7 @@ export async function execute(
   flags: WebFlags
 ): Promise<WebResult> {
   if (tabId === '') throw new WebError('web commands only work inside a lemongrass tab')
+  if (command === 'close') return closeInstance(tabId)
   holderWindow()
   const inst = instanceFor(tabId, channelId)
   // The one scrub: whatever the command built, success or failure, passes through it before it leaves.

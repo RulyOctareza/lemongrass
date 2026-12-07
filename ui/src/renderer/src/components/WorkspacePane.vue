@@ -9,6 +9,7 @@ import {
   AppConfirmButton,
   AppIcon,
   AppIconButton,
+  AppTabAction,
   AppMenuButton,
   AppTabClose,
   pointAnchor,
@@ -50,6 +51,7 @@ import {
   focusPane,
   openInNewShell,
   openWeb,
+  openDevice,
   placeTab,
   reorganizePane,
   staleTabsInPane,
@@ -79,6 +81,8 @@ import type { UsageWindow, WorkgroupInfo } from '../../../preload/types'
 import type { DropZone, EdgeZone } from '../layoutTree'
 import { currentTabDrag, startTabDrag } from '../tabDrag'
 import { tabActivity } from '../tabStates'
+import { tabHasBrowser, tabHasDevice } from '../tabTools'
+import { deviceIcon, webIcon } from '../icons'
 import { groupMembersOf, workingProjectOf } from '../workingProjects'
 import type { WorkspaceLayoutNode, WorkspaceTab } from '../../../preload/types'
 
@@ -746,6 +750,23 @@ onBeforeUnmount(() => {
             :shapes="tabKindOf(tab).icon"
             :mark="tabKindOf(tab).mark?.(tab)"
           />
+          <!-- What the shell's agent is driving right now; each opens the tab that shows it. -->
+          <template v-if="tab.kind === 'shell'">
+            <AppTabAction
+              v-if="tabHasBrowser(tab.id)"
+              label="Browser open. Click to watch it."
+              @click="openWeb(project, leaf.id, tab.id)"
+            >
+              <TabIcon :shapes="webIcon" />
+            </AppTabAction>
+            <AppTabAction
+              v-if="tabHasDevice(tab.id)"
+              label="Phone in use. Click to open Device."
+              @click="openDevice(project)"
+            >
+              <TabIcon :shapes="deviceIcon" />
+            </AppTabAction>
+          </template>
           <span class="tab-label">
             <span v-if="tabKindOf(tab).label(tab, tabContext(tab)).prefix" class="tab-parent">
               {{ tabKindOf(tab).label(tab, tabContext(tab)).prefix }} /

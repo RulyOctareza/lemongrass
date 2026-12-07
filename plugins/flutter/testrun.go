@@ -46,7 +46,7 @@ type TestResult struct {
 	End   time.Time `json:"end"`
 }
 
-// TestRun is the summary lgrass flutter test prints and keeps for lgrass flutter report.
+// TestRun is the summary lgrass lang flutter test prints and keeps for lgrass lang flutter report.
 type TestRun struct {
 	ID         string       `json:"id"`
 	Project    string       `json:"project"`
@@ -277,7 +277,7 @@ func trimStack(stack string) string {
 	return strings.Join(out, "\n")
 }
 
-// Summary is the run as lgrass flutter test prints it: failures always, passing tests only
+// Summary is the run as lgrass lang flutter test prints it: failures always, passing tests only
 // when all is set.
 func Summary(run TestRun, all bool) TestRun {
 	out := run

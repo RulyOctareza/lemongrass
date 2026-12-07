@@ -101,6 +101,10 @@ var domains = map[string]map[string]action{
 	"thinker": {
 		"start": {summary: "Your role as a thinker in a workgroup: `lgrass how thinker start`", run: static("thinker/start.md")},
 	},
+	"testing": {
+		"mobile": {summary: "Verify a flow on an Android phone, and record it when asked: `lgrass how testing mobile`", run: static("testing/mobile.md", "testing/evidence.md", "testing/mobile-close.md")},
+		"web":    {summary: "Verify a flow in a web channel's browser, and record it when asked: `lgrass how testing web`", run: static("testing/web.md", "testing/evidence.md", "testing/web-close.md")},
+	},
 	"toolbox": {
 		"add":    {summary: "Put a reusable script, query, runbook or technical doc into the toolbox: `lgrass how toolbox add`", run: static("toolbox/add.md", "write/tags.md", "toolbox/about.md")},
 		"list":   {summary: "Find and use what the toolbox holds: `lgrass how toolbox list`", run: static("toolbox/list.md", "toolbox/about.md")},
@@ -119,6 +123,7 @@ var domainSummaries = map[string]string{
 	"keeper":       "keep biblio/ and the code in agreement.",
 	"leader":       "declare and lead a workgroup.",
 	"task":         "close or hand over a scratchpad task.",
+	"testing":      "verify a web or mobile flow, record video evidence when asked, and close the browser or device session when done.",
 	"thinker":      "work as a thinker in a workgroup.",
 	"toolbox":      "add, update, remove or list the scripts, queries, runbooks and technical docs the project reuses.",
 	"work":         "start, resume or wrap up any work.",

@@ -353,8 +353,8 @@ func unfinishedNotice(f closeFacts) string {
 	return b.String()
 }
 
-// taskWorkFiles lists the files a task directory holds beyond its reserved documents and its wraps, the candidates
-// the close offers for the toolbox.
+// taskWorkFiles lists the files a task directory holds beyond its reserved documents, its wraps and its evidence, the
+// candidates the close offers for the toolbox. Evidence is test recordings, which no other work reuses.
 func taskWorkFiles(dir string) []string {
 	reserved := map[string]bool{"activities.md": true}
 	for _, name := range taskKinds {
@@ -367,7 +367,7 @@ func taskWorkFiles(dir string) []string {
 		}
 		rel, _ := filepath.Rel(dir, path)
 		if d.IsDir() {
-			if rel == "wraps" {
+			if rel == "wraps" || rel == "evidence" {
 				return filepath.SkipDir
 			}
 			return nil

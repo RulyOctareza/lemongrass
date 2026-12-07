@@ -61,6 +61,7 @@ import { migrateStore } from './storeMigrate'
 import { startWorkgroupBridge, stopWorkgroupBridge } from './workgroupBridge'
 import { registerWorkgroupHandlers } from './workgroups'
 import { destroyAllInstances } from './web'
+import { registerDeviceTabHandlers } from './deviceTabs'
 
 let mainWindow: BrowserWindow | undefined
 
@@ -167,6 +168,7 @@ app.whenReady().then(async () => {
   registerGitHandlers(lgrassdPath)
   registerReviewHandlers()
   registerDeviceHandlers(() => mainWindow?.webContents)
+  registerDeviceTabHandlers(lgrassPath)
   registerVaultHandlers()
   registerResterClientHandlers()
   registerSSHPaneHandlers(lgrassdPath)

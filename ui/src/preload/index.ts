@@ -109,6 +109,7 @@ import type {
   VaultChannelWithShortId,
   WebBounds,
   WebState,
+  DeviceTabActivity,
   VaultRester,
   VaultResterSummary,
   VaultResterUser,
@@ -488,6 +489,13 @@ const device = {
     const listener = (_event: Electron.IpcRendererEvent, end: DeviceEnd): void => callback(end)
     ipcRenderer.on('device:end', listener)
     return () => ipcRenderer.removeListener('device:end', listener)
+  },
+  activeTabs: (): Promise<string[]> => ipcRenderer.invoke('device:active-tabs'),
+  onTabActivity: (callback: (activity: DeviceTabActivity) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, activity: DeviceTabActivity): void =>
+      callback(activity)
+    ipcRenderer.on('device:tab-activity', listener)
+    return () => ipcRenderer.removeListener('device:tab-activity', listener)
   }
 }
 
@@ -916,6 +924,12 @@ const web = {
     ipcRenderer.invoke('web:set-bounds', tabId, bounds),
   detach: (tabId: string): Promise<void> => ipcRenderer.invoke('web:detach', tabId),
   getState: (tabId: string): Promise<WebState> => ipcRenderer.invoke('web:get-state', tabId),
+  openTabs: (): Promise<WebState[]> => ipcRenderer.invoke('web:open-tabs'),
+  onWatch: (callback: (tabId: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, tabId: string): void => callback(tabId)
+    ipcRenderer.on('web:watch', listener)
+    return () => ipcRenderer.removeListener('web:watch', listener)
+  },
   onState: (callback: (state: WebState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: WebState): void => callback(state)
     ipcRenderer.on('web:state', listener)

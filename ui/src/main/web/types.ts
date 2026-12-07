@@ -44,6 +44,8 @@ export interface WebFlags {
   errors?: string
   since?: string
   within?: string
+  out?: string
+  confirm?: string
 }
 
 export interface WebResult {

@@ -27,11 +27,5 @@ var tips = []string{
 }
 
 func RandomTip() string {
-	return RandomTipFrom(nil)
-}
-
-// RandomTipFrom picks from the built-in tips plus whatever user-authored ones this project has configured.
-func RandomTipFrom(extra []string) string {
-	all := append(append([]string{}, tips...), extra...)
-	return all[rand.Intn(len(all))]
+	return tips[rand.Intn(len(tips))]
 }

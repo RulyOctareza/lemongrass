@@ -98,7 +98,7 @@ func (v *VM) Isolates() ([]Isolate, error) {
 	return vm.Isolates, nil
 }
 
-// EnableHTTPProfiling turns on dart:io's HTTP profile in every isolate, so lgrass flutter http
+// EnableHTTPProfiling turns on dart:io's HTTP profile in every isolate, so lgrass lang flutter http
 // sees calls from then on. The run supervisor calls it once the app starts and after a restart,
 // since a hot restart starts fresh isolates.
 func EnableHTTPProfiling(wsURI string) {

@@ -28,7 +28,8 @@ import {
   historyIcon,
   resterClientIcon,
   sshIcon,
-  vaultIcon
+  vaultIcon,
+  webIcon
 } from './icons'
 import { VENDOR_MARKS, type VendorMark } from './vendorMarks'
 import type { ProjectRef } from './workspace'
@@ -207,15 +208,7 @@ const kinds: { [K in KindName]: TabKind<TabOf<K>> } = {
     bodyProps: (tab, ctx) => ({ project: ctx.project, groupId: tab.groupId, active: ctx.active })
   },
   web: {
-    icon: [
-      { tag: 'circle', attrs: { cx: 7, cy: 7, r: 5.2 } },
-      {
-        tag: 'path',
-        attrs: {
-          d: 'M1.8 7h10.4M7 1.8c-1.6 1.6-2.4 3.3-2.4 5.2s.8 3.6 2.4 5.2c1.6-1.6 2.4-3.3 2.4-5.2S8.6 3.4 7 1.8Z'
-        }
-      }
-    ],
+    icon: webIcon,
     label: (tab) => ({ prefix: 'web', text: shellTitles[tab.shellTabId] ?? 'browser' }),
     title: (tab) => `Browser of ${shellTitles[tab.shellTabId] ?? 'a shell tab'}`,
     body: WebPane,

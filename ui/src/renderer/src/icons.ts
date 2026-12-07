@@ -59,6 +59,17 @@ export const deviceIcon: IconShape[] = [
   { tag: 'path', attrs: { d: 'M6 10.5h2' } }
 ]
 
+// A globe: a shell tab's browser, on its Browser tab and on the shell tab while the browser is open.
+export const webIcon: IconShape[] = [
+  { tag: 'circle', attrs: { cx: 7, cy: 7, r: 5.2 } },
+  {
+    tag: 'path',
+    attrs: {
+      d: 'M1.8 7h10.4M7 1.8c-1.6 1.6-2.4 3.3-2.4 5.2s.8 3.6 2.4 5.2c1.6-1.6 2.4-3.3 2.4-5.2S8.6 3.4 7 1.8Z'
+    }
+  }
+]
+
 // A broadcast: the project shared out, in waves. Unlike the linked circles of Workgroup.
 export const nodeIcon: IconShape[] = [
   { tag: 'circle', attrs: { cx: 7, cy: 7, r: 1.3 } },

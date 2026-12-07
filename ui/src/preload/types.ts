@@ -1566,6 +1566,12 @@ export interface WebState {
   open: boolean
 }
 
+// A shell tab whose agent started or finished using a phone through `lgrass device`.
+export interface DeviceTabActivity {
+  tabId: string
+  active: boolean
+}
+
 export type CreditGroup = 'fonts' | 'app' | 'tools' | 'electron'
 
 // One bundled third-party component, as written by ui/scripts/licenses.ts.

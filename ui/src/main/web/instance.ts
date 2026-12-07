@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto'
 import { BrowserWindow } from 'electron'
 import { Downloads } from './download'
 import { Page } from './page'
+import { summaryText, type Recorder } from './record'
 import type { RedactHints } from './types'
 import type { WebBounds, WebState } from '../../preload/types'
 
@@ -74,6 +75,8 @@ export class Instance {
   // Every login value this instance has been given, kept only so execute() can scrub them from what it returns.
   readonly secrets = new Set<string>()
   private queue: Promise<unknown> = Promise.resolve()
+  // The tab's running recording, which follows whichever page is active.
+  recorder: Recorder | undefined
 
   constructor(
     readonly tabId: string,
@@ -187,10 +190,18 @@ export class Instance {
     return true
   }
 
-  destroy(): void {
+  // A running recording is finished and kept, not thrown away: it is the model's evidence. The file completes
+  // in the background, after the pages are gone.
+  destroy(): Promise<string> {
+    const recorder = this.recorder
+    this.recorder = undefined
+    const saved = recorder
+      ? recorder.stop().then(summaryText, (err: Error) => err.message)
+      : Promise.resolve('')
     for (const page of this.pages.values()) this.unmount(page)
     this.pages.clear()
     this.active = undefined
     this.notify({ tabId: this.tabId, url: '', title: '', user: '', open: false })
+    return saved
   }
 }

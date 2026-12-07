@@ -61,6 +61,14 @@ func TestParseWebArgs(t *testing.T) {
 		{name: "screenshot no out", args: []string{"abc", "screenshot"}, wantErr: "screenshot needs --out"},
 		{name: "bare flag with value", args: []string{"abc", "type", "e1", "x", "--submit=yes"}, wantErr: "--submit takes no value"},
 		{name: "value flag missing", args: []string{"abc", "open", "/x", "--user"}, wantErr: "--user needs a value"},
+		{name: "record start", args: []string{"abc", "record", "start", "--out", "a.mp4"}, want: webCommand{shortID: "abc", command: "record", args: []string{"start"}, flags: map[string]string{"out": "a.mp4"}}},
+		{name: "record start no out", args: []string{"abc", "record", "start"}, wantErr: "record start needs --out"},
+		{name: "record stop", args: []string{"abc", "record", "stop"}, want: webCommand{shortID: "abc", command: "record", args: []string{"stop"}, flags: map[string]string{}}},
+		{name: "record stop with out", args: []string{"abc", "record", "stop", "--out", "a.mp4"}, wantErr: "record stop takes no flags"},
+		{name: "record other", args: []string{"abc", "record", "pause"}, wantErr: "record takes start or stop"},
+		{name: "record bare", args: []string{"abc", "record"}, wantErr: "record takes 1 argument"},
+		{name: "close", args: []string{"abc", "close"}, want: webCommand{shortID: "abc", command: "close", args: []string{}, flags: map[string]string{}}},
+		{name: "close with argument", args: []string{"abc", "close", "now"}, wantErr: "close takes 0 argument"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -332,5 +340,64 @@ func TestExecWebDownload(t *testing.T) {
 	case req := <-got:
 		t.Errorf("the app was called with %+v for an existing file, want the command stopped before clicking", req)
 	default:
+	}
+}
+
+func TestExecWebRecordSendsTheCheckedAbsolutePath(t *testing.T) {
+	client, short, got := webStack(t, "web", map[string]any{"ok": true, "text": "recording"})
+	dir := t.TempDir()
+	target := filepath.Join(dir, "flow.mp4")
+
+	var out bytes.Buffer
+	cmd, _ := parseWebArgs([]string{short, "record", "start", "--out", target})
+	if err := execWeb(client, cmd, &out); err != nil {
+		t.Fatalf("execWeb: %v", err)
+	}
+	if req := <-got; req.Command != "record" || !reflect.DeepEqual(req.Args, []string{"start"}) || req.Flags["out"] != target || req.Flags["confirm"] != "" {
+		t.Errorf("app got %+v, want record start with the absolute --out and no confirm", req)
+	}
+
+	for _, bad := range []struct{ out, want string }{
+		{filepath.Join(dir, "flow.webm"), "must name an .mp4 file"},
+		{filepath.Join(dir, "missing", "flow.mp4"), "is not usable"},
+	} {
+		cmd, _ = parseWebArgs([]string{short, "record", "start", "--out", bad.out})
+		if err := execWeb(client, cmd, &out); err == nil || !strings.Contains(err.Error(), bad.want) {
+			t.Errorf("record start --out %s err = %v, want %q", bad.out, err, bad.want)
+		}
+	}
+	if err := os.WriteFile(target, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd, _ = parseWebArgs([]string{short, "record", "start", "--out", target})
+	if err := execWeb(client, cmd, &out); err == nil || !strings.Contains(err.Error(), "--confirm") {
+		t.Errorf("record over an existing file err = %v, want it refused naming --confirm", err)
+	}
+	select {
+	case req := <-got:
+		t.Errorf("the app was called with %+v for a refused target", req)
+	default:
+	}
+	cmd, _ = parseWebArgs([]string{short, "record", "start", "--out", target, "--confirm"})
+	if err := execWeb(client, cmd, &out); err != nil {
+		t.Fatalf("record start --confirm: %v", err)
+	}
+	if req := <-got; req.Flags["confirm"] != "true" {
+		t.Errorf("app got flags %v, want confirm passed on", req.Flags)
+	}
+}
+
+func TestExecWebCloseIsSentAsIs(t *testing.T) {
+	client, short, got := webStack(t, "web", map[string]any{"ok": true, "text": "closed"})
+	var out bytes.Buffer
+	cmd, _ := parseWebArgs([]string{short, "close"})
+	if err := execWeb(client, cmd, &out); err != nil {
+		t.Fatalf("execWeb: %v", err)
+	}
+	if req := <-got; req.Command != "close" || len(req.Args) != 0 || len(req.Flags) != 0 {
+		t.Errorf("app got %+v, want a bare close", req)
+	}
+	if out.String() != "closed\n" {
+		t.Errorf("printed %q", out.String())
 	}
 }

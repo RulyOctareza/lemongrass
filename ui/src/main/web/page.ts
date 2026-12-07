@@ -21,6 +21,7 @@ import { WebError, type RedactHints } from './types'
 
 const LOAD_TIMEOUT_MS = 20_000
 const SCREENSHOT_TIMEOUT_MS = 10_000
+const FRAME_TIMEOUT_MS = 1_000
 
 // Reports the document's last DOM change time, so the settle wait can tell when the page went quiet. It runs
 // in every new document before the page's own scripts, under a name the page has no reason to touch.
@@ -297,6 +298,22 @@ export class Page {
         `screenshot: the page did not render within ${SCREENSHOT_TIMEOUT_MS / 1000}s`
       )
     return data
+  }
+
+  private framing = false
+
+  // One recording frame, or null when the view did not paint within FRAME_TIMEOUT_MS. A capture that has not
+  // answered yet is never stacked with another, since each holds a full frame once the view paints again. No
+  // password check here: the recorder checks before and after every frame.
+  async frame(): Promise<Buffer | null> {
+    if (this.wc.isDestroyed() || this.framing) return null
+    this.framing = true
+    const shot = this.wc
+      .capturePage()
+      .then((image) => (image.isEmpty() ? null : image.toJPEG(70)))
+      .catch(() => null)
+      .finally(() => (this.framing = false))
+    return Promise.race([shot, sleep(FRAME_TIMEOUT_MS).then(() => null)])
   }
 
   destroy(): void {

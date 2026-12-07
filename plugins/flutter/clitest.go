@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 The Lemongrass Authors
 
-package main
+package flutter
 
 import (
 	"bufio"
@@ -16,12 +16,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/faizalv/lemongrass/internal/android"
-	"github.com/faizalv/lemongrass/internal/flutter"
+	"github.com/faizalv/lemongrass/plugins/sdk"
 )
 
 func flutterTest(ctx context.Context, project string, f cliFlags, passthrough []string) error {
-	sdk, err := flutter.SDK(project)
+	flutterBin, err := SDK(project)
 	if err != nil {
 		return err
 	}
@@ -44,13 +43,14 @@ func flutterTest(ctx context.Context, project string, f cliFlags, passthrough []
 
 	args := []string{"test", "--machine"}
 	var serial string
-	var device *android.Client
+	var device sdk.Device
 	if integration {
-		client, err := android.Open(ctx, f.values["device"])
+		client, err := host.Device().Open(ctx, f.values["device"])
 		if err != nil {
 			return err
 		}
-		serial, device = client.Serial, client
+		host.IPC().DeviceActive()
+		serial, device = client.Serial(), client
 		args = append(args, "--device-id", serial)
 		args = append(args, flavorArgsForTest(project, f)...)
 	}
@@ -59,18 +59,18 @@ func flutterTest(ctx context.Context, project string, f cliFlags, passthrough []
 	}
 	args = append(args, passthrough...)
 	args = append(args, paths...)
-	if err := flutter.CheckArgs(sdk, args); err != nil {
+	if err := CheckArgs(flutterBin, args); err != nil {
 		return err
 	}
 
 	started := time.Now()
-	id, dir, err := flutter.NewRunDir(project, started)
+	id, dir, err := NewRunDir(project, started)
 	if err != nil {
 		return err
 	}
-	run := flutter.TestRun{ID: id, Project: project, Command: append([]string{"flutter"}, args...), Device: serial, StartedAt: started}
+	run := TestRun{ID: id, Project: project, Command: append([]string{"flutter"}, args...), Device: serial, StartedAt: started}
 
-	var recorder *flutter.Recorder
+	var recorder sdk.Recording
 	if integration && !f.switches["no-record"] {
 		recorder, run.Note = startTestRecording(ctx, serial, filepath.Join(dir, "run.mp4"))
 	}
@@ -79,8 +79,8 @@ func flutterTest(ctx context.Context, project string, f cliFlags, passthrough []
 	if device != nil && f.switches["allow-permissions"] {
 		stopWatch = watchPermissionDialogs(ctx, device)
 	}
-	collector := flutter.NewCollector(project)
-	exitErr := runMachine(sdk, project, args, collector)
+	collector := NewCollector(project)
+	exitErr := runMachine(flutterBin, project, args, collector)
 	if allowed := stopWatch(); allowed > 0 {
 		run.Note = strings.TrimSpace(run.Note + fmt.Sprintf(" allowed %d permission dialog(s).", allowed))
 	}
@@ -91,23 +91,43 @@ func flutterTest(ctx context.Context, project string, f cliFlags, passthrough []
 		if err := recorder.Stop(); err != nil {
 			run.Note = err.Error()
 		} else {
-			run.Recording = filepath.Join(dir, "run.mp4")
-			if ffmpeg, err := android.FindTool("ffmpeg"); err != nil {
+			run.Recording = recorder.Path()
+			if ffmpeg, err := host.Device().FindTool("ffmpeg"); err != nil {
 				run.Note = "clips were not cut: " + err.Error()
-			} else if errs := recorder.CutClips(ffmpeg, run.Tests); len(errs) > 0 {
+			} else if errs := cutTestClips(ffmpeg, recorder, run.Tests); len(errs) > 0 {
 				run.Note = errors.Join(errs...).Error()
 			}
 		}
 	}
 
-	if err := flutter.SaveRun(dir, run); err != nil {
+	if err := SaveRun(dir, run); err != nil {
 		return err
 	}
-	printJSON(flutter.Summary(run, f.switches["all"]))
+	printJSON(Summary(run, f.switches["all"]))
 	if !run.Success {
-		return fmt.Errorf("flutter: %d failed, %d passed. lgrass flutter report shows this run again", run.Failed, run.Passed)
+		return fmt.Errorf("flutter: %d failed, %d passed. lgrass lang flutter report shows this run again", run.Failed, run.Passed)
 	}
 	return nil
+}
+
+// cutTestClips cuts one clip per test that ran out of the run's recording and notes each clip on its test.
+func cutTestClips(ffmpeg string, rec sdk.Recording, tests []TestResult) []error {
+	var clips []sdk.Clip
+	var owners []int
+	for i, t := range tests {
+		if t.Start.IsZero() || t.End.IsZero() || t.Status == TestSkipped {
+			continue
+		}
+		clips = append(clips, sdk.Clip{File: host.Device().ClipName(i+1, t.Name), Start: t.Start, End: t.End})
+		owners = append(owners, i)
+	}
+	paths, errs := host.Device().CutClips(ffmpeg, rec, clips)
+	for j, p := range paths {
+		if p != "" {
+			tests[owners[j]].Clip = p
+		}
+	}
+	return errs
 }
 
 // flavorArgsForTest passes --flavor to an integration run. The test file is the entrypoint, so
@@ -122,7 +142,7 @@ func flavorArgsForTest(project string, f cliFlags) []string {
 // watchPermissionDialogs taps Allow on Android permission dialogs until the returned stop is
 // called. flutter test reinstalls the app on every run, so a grant made before the run does not
 // survive, and a test cannot tap a native dialog itself.
-func watchPermissionDialogs(ctx context.Context, device *android.Client) func() int {
+func watchPermissionDialogs(ctx context.Context, device sdk.Device) func() int {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan int)
 	go func() {
@@ -147,14 +167,8 @@ func watchPermissionDialogs(ctx context.Context, device *android.Client) func() 
 	}
 }
 
-func startTestRecording(ctx context.Context, serial, path string) (*flutter.Recorder, string) {
-	scrcpy, err := android.FindTool("scrcpy")
-	if err != nil {
-		return nil, "not recorded: " + err.Error()
-	}
-	// A missing adb is reported by the device step itself, so it only leaves scrcpy to find its own here.
-	adb, _ := android.FindTool("adb")
-	rec, err := flutter.StartRecording(ctx, scrcpy, adb, serial, path)
+func startTestRecording(ctx context.Context, serial, path string) (sdk.Recording, string) {
+	rec, err := host.Device().StartRecording(ctx, serial, path)
 	if err != nil {
 		return nil, "not recorded: " + err.Error()
 	}
@@ -163,8 +177,8 @@ func startTestRecording(ctx context.Context, serial, path string) (*flutter.Reco
 
 // runMachine runs flutter with stdout and stderr merged into the collector, and prints a line
 // per finished test to stderr so a long run shows progress.
-func runMachine(sdk, project string, args []string, collector *flutter.Collector) error {
-	cmd, err := flutter.Command(sdk, args...)
+func runMachine(flutterBin, project string, args []string, collector *Collector) error {
+	cmd, err := Command(flutterBin, args...)
 	if err != nil {
 		return err
 	}
@@ -217,24 +231,24 @@ func printJSON(v any) {
 }
 
 func flutterReport(project string, all bool) error {
-	run, err := flutter.LastRun(project)
+	run, err := LastRun(project)
 	if err != nil {
 		return err
 	}
-	printJSON(flutter.Summary(run, all))
+	printJSON(Summary(run, all))
 	return nil
 }
 
 func flutterHTTP(project string, f cliFlags) error {
-	dir, err := flutter.StateDir(project)
+	dir, err := StateDir(project)
 	if err != nil {
 		return err
 	}
-	s, err := flutter.ReadState(dir)
-	if err != nil || s.VMService == "" || !flutter.Alive(s) {
-		return errors.New("flutter: no app is running from this project. Start one with lgrass flutter run, HTTP calls are recorded from then on")
+	s, err := ReadState(dir)
+	if err != nil || s.VMService == "" || !Alive(s) {
+		return errors.New("flutter: no app is running from this project. Start one with lgrass lang flutter run, HTTP calls are recorded from then on")
 	}
-	vm, err := flutter.DialVM(s.VMService)
+	vm, err := DialVM(s.VMService)
 	if err != nil {
 		return err
 	}
@@ -243,7 +257,7 @@ func flutterHTTP(project string, f cliFlags) error {
 		if err != nil {
 			return err
 		}
-		fmt.Print(flutter.FormatHTTPDetail(call))
+		fmt.Print(FormatHTTPDetail(call))
 		return nil
 	}
 	limit := 30
@@ -264,7 +278,7 @@ func flutterHTTP(project string, f cliFlags) error {
 		if printed == 0 {
 			fmt.Printf("%-12s %-6s %-5s %7s  %s\n", "ID", "METHOD", "CODE", "TIME", "URL")
 		}
-		fmt.Println(flutter.FormatHTTPLine(c))
+		fmt.Println(FormatHTTPLine(c))
 		if printed++; printed == limit {
 			break
 		}
@@ -272,7 +286,7 @@ func flutterHTTP(project string, f cliFlags) error {
 	if printed == 0 {
 		fmt.Println("lgrass: no matching HTTP calls yet.")
 	} else {
-		fmt.Println("lgrass flutter http --id <id> shows one call with headers and bodies.")
+		fmt.Println("lgrass lang flutter http --id <id> shows one call with headers and bodies.")
 	}
 	return nil
 }

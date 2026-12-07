@@ -14,6 +14,7 @@ import {
   AppSplitButton,
   AppTab,
   AppTabClose,
+  AppTabAction,
   type MenuItem
 } from '../../src'
 import DemoRow from '../parts/DemoRow.vue'
@@ -189,6 +190,25 @@ function openMenu(event: MouseEvent): void {
       <DemoRow v-for="s in sizes" :key="s" :label="`clean and dirty, ${s}`">
         <AppTabClose :size="s" label="Close" @close="last = 'Closed.'" />
         <AppTabClose :size="s" label="Close" dirty @close="last = 'Closed without saving.'" />
+      </DemoRow>
+    </DocBlock>
+
+    <DocBlock name="AppTabAction">
+      <DemoRow label="in a tab, plain and active">
+        <AppTab label="shell" close-label="Close shell" @select="last = 'Selected.'">
+          <template #icon>
+            <AppTabAction label="Browser open. Click to watch it." @click="last = 'Watching.'">
+              <AppIcon name="copy" />
+            </AppTabAction>
+          </template>
+        </AppTab>
+        <AppTab label="shell" active close-label="Close shell" @select="last = 'Selected.'">
+          <template #icon>
+            <AppTabAction label="Browser open. Click to watch it." @click="last = 'Watching.'">
+              <AppIcon name="copy" />
+            </AppTabAction>
+          </template>
+        </AppTab>
       </DemoRow>
     </DocBlock>
 

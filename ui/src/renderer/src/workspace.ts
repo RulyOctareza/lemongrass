@@ -365,6 +365,15 @@ export function shellTabById(tabId: string): { project: ProjectRef; tab: ShellTa
   return null
 }
 
+// Opens or focuses a shell tab's Watch tab from main, which knows the shell only by its tab id.
+export function watchShellBrowser(shellTabId: string): void {
+  const found = shellTabById(shellTabId)
+  if (!found) return
+  const root = workspaces[layoutIdOf(found.project.id)]?.layout.root ?? null
+  const leaf = tree.findLeafByTab(root, shellTabId)
+  if (leaf) openWeb(found.project, leaf.id, shellTabId)
+}
+
 export function focusTab(project: ProjectRef, tabId: string): void {
   const root = workspaces[layoutIdOf(project.id)]?.layout.root ?? null
   const leaf = tree.findLeafByTab(root, tabId)
