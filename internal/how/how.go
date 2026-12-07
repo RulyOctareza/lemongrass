@@ -102,7 +102,7 @@ var domains = map[string]map[string]action{
 		"start": {summary: "Your role as a thinker in a workgroup: `lgrass how thinker start`", run: static("thinker/start.md")},
 	},
 	"toolbox": {
-		"add":    {summary: "Put a reusable script, query or runbook into the toolbox: `lgrass how toolbox add`", run: static("toolbox/add.md", "write/tags.md", "toolbox/about.md")},
+		"add":    {summary: "Put a reusable script, query, runbook or technical doc into the toolbox: `lgrass how toolbox add`", run: static("toolbox/add.md", "write/tags.md", "toolbox/about.md")},
 		"list":   {summary: "Find and use what the toolbox holds: `lgrass how toolbox list`", run: static("toolbox/list.md", "toolbox/about.md")},
 		"remove": {summary: "Take an item out of the toolbox: `lgrass how toolbox remove`", run: static("toolbox/remove.md", "toolbox/about.md")},
 		"update": {summary: "Change an item's files or its about.md: `lgrass how toolbox update`", run: static("toolbox/update.md", "toolbox/about.md")},
@@ -120,7 +120,7 @@ var domainSummaries = map[string]string{
 	"leader":       "declare and lead a workgroup.",
 	"task":         "close or hand over a scratchpad task.",
 	"thinker":      "work as a thinker in a workgroup.",
-	"toolbox":      "add, update, remove or list the scripts and queries the project reuses.",
+	"toolbox":      "add, update, remove or list the scripts, queries, runbooks and technical docs the project reuses.",
 	"work":         "start, resume or wrap up any work.",
 	"write":        "write a biblio file in its exact format, such as a PRD, a handover, a law, or a book and its chapters.",
 }
