@@ -34,6 +34,10 @@ import { mediaResponse } from './mediaFile'
 import type { BiblioOpsResult } from '../preload/types'
 
 const IMAGES_DIR = 'images'
+// Tiers that hold files of any type: a task folder holds whatever the work needs and a toolbox
+// item holds its scripts and media. The other tiers are markdown-only by convention, so the tree,
+// biblio:readFile and the media protocol show and open non-markdown files only under these.
+const ANY_FILE_TIERS = new Set(['scratchpad', 'toolbox'])
 // Where lemongrass saves thread messages too long to post inline; internal storage that models
 // reach through the path `lgrass thread read` prints, so the tree never shows it.
 const THREADS_DIR = 'threads'
@@ -123,11 +127,12 @@ function walk(dir: string, relativeTo: string): BiblioNode[] {
   const parent = relative(relativeTo, dir)
   const inBooks = parent.split(sep)[0] === 'books'
   const newestFirst = parent === 'scratchpad' || parent === join('scratchpad', ARCHIVE_DIR)
-  // A task folder holds whatever files the work needs; the other tiers are markdown-only by convention.
-  const anyFile = parent.split(sep)[0] === 'scratchpad'
+  const tier = parent.split(sep)[0]
+  const anyFile = ANY_FILE_TIERS.has(tier)
+  // images/ holds the images pasted into notes, shown inside the docs; in the toolbox it is an ordinary item folder.
   const kept = readdirSync(dir, { withFileTypes: true }).filter((e) =>
     e.isDirectory()
-      ? e.name !== IMAGES_DIR && !(parent === '' && e.name === THREADS_DIR)
+      ? (tier === 'toolbox' || e.name !== IMAGES_DIR) && !(parent === '' && e.name === THREADS_DIR)
       : anyFile || e.name.endsWith('.md')
   )
   const taskRank = new Map(
@@ -212,7 +217,7 @@ function videoMime(target: string): string | undefined {
   return VIDEO_MIME[extname(target).toLowerCase()]
 }
 
-// Serves a video under scratchpad/, the one tier biblio:readFile opens a non-markdown file from.
+// Serves a video from the tiers biblio:readFile opens a non-markdown file from.
 async function handleMediaRequest(request: Request): Promise<Response> {
   try {
     const params = new URL(request.url).searchParams
@@ -223,7 +228,7 @@ async function handleMediaRequest(request: Request): Promise<Response> {
     const resolved = resolveInBiblio(root, relativePath)
     const target = resolved ? realpathSync(resolved) : null
     const mime = target ? videoMime(target) : undefined
-    if (!target || !mime || relative(root, target).split(sep)[0] !== 'scratchpad')
+    if (!target || !mime || !ANY_FILE_TIERS.has(relative(root, target).split(sep)[0]))
       return new Response(null, { status: 403 })
     return await mediaResponse(target, mime, request.headers.get('range'))
   } catch {
@@ -396,14 +401,14 @@ export function registerBiblioHandlers(getSender: () => WebContents | undefined)
     }
   )
 
-  // Reads any scratchpad file for the read-only viewer. Text is told apart from binary by a NUL byte or invalid UTF-8 in the first 8 KB.
+  // Reads any scratchpad or toolbox file for the read-only viewer. Text is told apart from binary by a NUL byte or invalid UTF-8 in the first 8 KB.
   ipcMain.handle(
     'biblio:readFile',
     (_event, projectPath: string, relativePath: string): BiblioFileResult | null => {
       try {
         const root = realpathSync(join(projectPath, 'biblio'))
         const target = resolveInBiblio(root, relativePath)
-        if (!target || relative(root, target).split(sep)[0] !== 'scratchpad') return null
+        if (!target || !ANY_FILE_TIERS.has(relative(root, target).split(sep)[0])) return null
         const stats = statSync(target)
         if (!stats.isFile()) return null
         if (isImageFile(target)) return { kind: 'image', modifiedMs: stats.mtimeMs }

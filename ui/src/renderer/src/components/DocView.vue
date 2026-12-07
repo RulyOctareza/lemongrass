@@ -35,9 +35,10 @@ function edit(value: string): void {
   editDoc(props.project, props.tab.path, value)
 }
 
-// Only markdown and scratchpad files have a reader; any other biblio path would show as missing.
+// Only markdown, scratchpad and toolbox files have a reader (main's ANY_FILE_TIERS); any other biblio path would show as missing.
 function openLinked(path: string): void {
-  if (isMarkdownPath(path) || path.startsWith('scratchpad/')) openFile(props.project, path)
+  if (isMarkdownPath(path) || path.startsWith('scratchpad/') || path.startsWith('toolbox/'))
+    openFile(props.project, path)
 }
 </script>
 
