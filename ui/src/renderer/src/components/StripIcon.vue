@@ -28,11 +28,15 @@ const SHAPES = {
 
 export type StripIconName = keyof typeof SHAPES
 
-withDefaults(defineProps<{ name: StripIconName; size?: number }>(), { size: 13 })
+// inherit takes the color of the control around it, so a glyph inside a button follows the button's own states.
+withDefaults(defineProps<{ name: StripIconName; size?: number; inherit?: boolean }>(), {
+  size: 13,
+  inherit: false
+})
 </script>
 
 <template>
-  <IconFrame class="strip-icon" :size="size">
+  <IconFrame class="strip-icon" :class="{ inherit }" :size="size">
     <path v-for="d in SHAPES[name]" :key="d" :d="d" />
   </IconFrame>
 </template>
@@ -40,5 +44,9 @@ withDefaults(defineProps<{ name: StripIconName; size?: number }>(), { size: 13 }
 <style scoped>
 .strip-icon {
   color: var(--color-fg-muted);
+}
+
+.strip-icon.inherit {
+  color: inherit;
 }
 </style>

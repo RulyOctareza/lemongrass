@@ -1007,13 +1007,13 @@ onBeforeUnmount(() => {
       <span v-if="shellPin" class="strip-item">
         <AppIconButton
           size="xs"
-          tone="accent"
           :pressed="shellPin.pinned"
           :label="shellPin.pinned ? 'Unpin command' : 'Pin command'"
           :title="shellPin.tip"
           @click="togglePin(shellPin.tabId)"
         >
-          <StripIcon name="pin" />
+          <!-- The glyph takes the button's color, so a pinned command reads amber on the pressed fill. -->
+          <StripIcon name="pin" inherit />
         </AppIconButton>
         <span class="strip-command">{{ shellPin.command }}</span>
       </span>
