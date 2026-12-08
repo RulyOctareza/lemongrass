@@ -9,6 +9,7 @@ import type { WorkspaceTab } from '../../preload/types'
 const OWNED_BY_PROJECT: Record<WorkspaceTab['kind'], boolean> = {
   doc: true,
   file: true,
+  gallery: true,
   diff: true,
   conflict: true,
   history: true,

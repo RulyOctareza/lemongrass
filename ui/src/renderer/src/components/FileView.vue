@@ -18,10 +18,12 @@ import ReadOnlyFile from './ReadOnlyFile.vue'
 import {
   isMarkdownPath,
   loadProjectFile,
+  openGallery,
   openProjectFile,
   documentsOf,
   type ProjectRef
 } from '../workspace'
+import { isMediaPath } from '../galleryRouting'
 import { projectImageUrl, renderReaderMarkdown } from '../readerMarkdown'
 import { isMermaidPath, mermaidFileMarkdown } from '../mermaidSource'
 import { clearLineReveal, lineRevealOf } from '../lineReveal'
@@ -96,6 +98,10 @@ function openLinked(path: string): void {
   openProjectFile(props.project, path)
 }
 
+function openLinkedImage(path: string): void {
+  if (isMediaPath(path)) openGallery(props.project, 'project', path)
+}
+
 // The body unmounts in the background, so every show rereads the file: a file whose folder the
 // explorer does not watch is still current when looked at.
 onMounted(() => void loadProjectFile(props.project, props.tab.path, true))
@@ -124,6 +130,7 @@ onMounted(() => void loadProjectFile(props.project, props.tab.path, true))
         :html="html"
         :doc-path="tab.path"
         :open="openLinked"
+        :open-image="openLinkedImage"
       />
       <ReadOnlyFile
         v-else

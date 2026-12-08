@@ -99,6 +99,13 @@ export type BiblioFileResult =
   | { kind: 'binary' }
   | { kind: 'tooLarge' }
 
+export interface MediaItem {
+  name: string
+  path: string
+  kind: 'image' | 'video'
+  modifiedMs: number
+}
+
 export interface BiblioTree {
   toc: BiblioNode | null
   children: BiblioNode[]
@@ -1087,6 +1094,16 @@ export type WorkspaceTab =
   | { id: string; kind: 'doc'; path: string; projectId?: string }
   // A project file opened read-only from the explorer; path is project-relative.
   | { id: string; kind: 'file'; path: string; projectId?: string }
+  // A folder media gallery; path is relative to its root ('biblio' or 'project') and createdSeq orders sidebar routing.
+  | {
+      id: string
+      kind: 'gallery'
+      root: 'biblio' | 'project'
+      dir: string
+      path: string
+      createdSeq: number
+      projectId?: string
+    }
   | { id: string; kind: 'diff'; path: string; projectId?: string }
   | { id: string; kind: 'conflict'; path: string; projectId?: string }
   | { id: string; kind: 'history'; projectId?: string }

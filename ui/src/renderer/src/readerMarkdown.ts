@@ -120,11 +120,14 @@ function readerImage(
   imageUrl: ImageUrl
 ): string {
   let src = node.src
+  let resolvedPath: string | null = null
   if (!SCHEME.test(src) && !src.startsWith('/')) {
     const path = resolveDocRelative(docPath, src.split(/[?#]/)[0])
     if (!path) return `<span class="md-image-missing">${escapeHtml(node.alt || node.src)}</span>`
+    resolvedPath = path
     src = imageUrl(path)
   }
   const title = node.title ? ` title="${escapeHtml(node.title)}"` : ''
-  return `<img src="${escapeHtml(src)}" alt="${escapeHtml(node.alt)}"${title}>`
+  const dataPath = resolvedPath ? ` data-image-path="${escapeHtml(resolvedPath)}"` : ''
+  return `<img src="${escapeHtml(src)}" alt="${escapeHtml(node.alt)}"${title}${dataPath}>`
 }

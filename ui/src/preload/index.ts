@@ -55,6 +55,7 @@ import type {
   BiblioOpsResult,
   BiblioTree,
   BiblioFileResult,
+  MediaItem,
   ProjectFileResult,
   ProjectFilesChange,
   ProjectListResult,
@@ -302,6 +303,8 @@ const biblio = {
     ipcRenderer.invoke('biblio:read', projectPath, relativePath),
   readFile: (projectPath: string, relativePath: string): Promise<BiblioFileResult | null> =>
     ipcRenderer.invoke('biblio:readFile', projectPath, relativePath),
+  listMedia: (projectPath: string, relativeDir: string): Promise<MediaItem[] | null> =>
+    ipcRenderer.invoke('biblio:listMedia', projectPath, relativeDir),
   write: (projectPath: string, relativePath: string, content: string): Promise<boolean> =>
     ipcRenderer.invoke('biblio:write', projectPath, relativePath, content),
   createScratchpad: (projectPath: string, title: string, content: string): Promise<string | null> =>
@@ -354,6 +357,8 @@ const projectFiles = {
     ipcRenderer.invoke('projectFiles:existing', projectPath, paths),
   readFile: (projectPath: string, path: string): Promise<ProjectFileResult | null> =>
     ipcRenderer.invoke('projectFiles:readFile', projectPath, path),
+  listMedia: (projectPath: string, dir: string): Promise<MediaItem[] | null> =>
+    ipcRenderer.invoke('projectFiles:listMedia', projectPath, dir),
   createFile: (projectPath: string, dir: string, name: string): Promise<ProjectOpResult> =>
     ipcRenderer.invoke('projectFiles:createFile', projectPath, dir, name),
   createFolder: (projectPath: string, dir: string, name: string): Promise<ProjectOpResult> =>

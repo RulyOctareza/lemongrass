@@ -91,3 +91,10 @@ export const filesIcon: IconShape[] = [
 export const behaviorIcon: IconShape[] = [
   { tag: 'path', attrs: { d: 'M1.5 7.5h2.5l1.5-4l3 7l1.5-3h2.5' } }
 ]
+
+// A picture frame: the folder media gallery tab.
+export const galleryIcon: IconShape[] = [
+  { tag: 'rect', attrs: { x: 1.5, y: 2.5, width: 11, height: 9, rx: 1.2 } },
+  { tag: 'circle', attrs: { cx: 5, cy: 5.5, r: 1 } },
+  { tag: 'path', attrs: { d: 'M1.5 10l3.5-3 2.5 2 2-1.5 3 2.5' } }
+]

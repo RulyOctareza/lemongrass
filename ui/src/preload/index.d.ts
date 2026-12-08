@@ -54,6 +54,7 @@ import type {
   BiblioOpsResult,
   BiblioTree,
   BiblioFileResult,
+  MediaItem,
   ProjectFileResult,
   ProjectFilesChange,
   ProjectListResult,
@@ -295,6 +296,7 @@ interface Api {
     tree: (projectPath: string) => Promise<BiblioTree | null>
     read: (projectPath: string, relativePath: string) => Promise<string | null>
     readFile: (projectPath: string, relativePath: string) => Promise<BiblioFileResult | null>
+    listMedia: (projectPath: string, relativeDir: string) => Promise<MediaItem[] | null>
     write: (projectPath: string, relativePath: string, content: string) => Promise<boolean>
     createScratchpad: (
       projectPath: string,
@@ -333,6 +335,7 @@ interface Api {
     // Which of the project-relative paths name a file; biblio/ paths are checked inside biblio/.
     existing: (projectPath: string, paths: string[]) => Promise<string[]>
     readFile: (projectPath: string, path: string) => Promise<ProjectFileResult | null>
+    listMedia: (projectPath: string, dir: string) => Promise<MediaItem[] | null>
     createFile: (projectPath: string, dir: string, name: string) => Promise<ProjectOpResult>
     createFolder: (projectPath: string, dir: string, name: string) => Promise<ProjectOpResult>
     rename: (projectPath: string, path: string, newName: string) => Promise<ProjectOpResult>

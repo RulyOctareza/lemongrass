@@ -12,6 +12,7 @@ const props = defineProps<{
   html: string
   docPath: string
   open: (path: string) => void
+  openImage?: (path: string) => void
 }>()
 
 // Only an editable preview listens: its HTML is rendered with interactive tasks, so a box carries
@@ -63,15 +64,22 @@ function onClick(event: MouseEvent): void {
     return
   }
   const anchor = (event.target as HTMLElement).closest('a')
-  if (!anchor) return
-  event.preventDefault()
-  if (event.type === 'auxclick' && event.button !== 1) return
-  const link = classifyReaderLink(props.docPath, anchor.getAttribute('href') ?? '')
-  if (link.kind === 'external') window.open(link.url)
-  else if (link.kind === 'anchor') scrollToAnchor(link.anchor)
-  else if (link.kind === 'doc') {
-    if (link.path === props.docPath) scrollToAnchor(link.anchor)
-    else props.open(link.path)
+  if (anchor) {
+    event.preventDefault()
+    if (event.type === 'auxclick' && event.button !== 1) return
+    const link = classifyReaderLink(props.docPath, anchor.getAttribute('href') ?? '')
+    if (link.kind === 'external') window.open(link.url)
+    else if (link.kind === 'anchor') scrollToAnchor(link.anchor)
+    else if (link.kind === 'doc') {
+      if (link.path === props.docPath) scrollToAnchor(link.anchor)
+      else props.open(link.path)
+    }
+    return
+  }
+  if (event.type === 'click' && props.openImage) {
+    const img = (event.target as HTMLElement).closest<HTMLElement>('img[data-image-path]')
+    const path = img?.dataset.imagePath
+    if (path) props.openImage(path)
   }
 }
 </script>
@@ -275,6 +283,10 @@ function onClick(event: MouseEvent): void {
 .markdown-body :deep(img) {
   max-width: 100%;
   border-radius: var(--radius-md);
+}
+
+.markdown-body :deep(img[data-image-path]) {
+  cursor: pointer;
 }
 
 .markdown-body :deep(.md-image-missing) {

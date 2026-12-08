@@ -8,6 +8,7 @@ import DeviceView from './components/DeviceView.vue'
 import DiffViewer from './components/DiffViewer.vue'
 import DocView from './components/DocView.vue'
 import FileView from './components/FileView.vue'
+import GalleryView from './components/GalleryView.vue'
 import HistoryView from './components/HistoryView.vue'
 import { serverHasDirtyFiles } from './components/ssh/editor/remoteFiles'
 import ResterClientView from './components/resterClient/ResterClientView.vue'
@@ -25,6 +26,7 @@ import { workgroupStateOf } from './workgroups'
 import {
   behaviorIcon,
   deviceIcon,
+  galleryIcon,
   historyIcon,
   resterClientIcon,
   sshIcon,
@@ -116,6 +118,15 @@ const kinds: { [K in KindName]: TabKind<TabOf<K>> } = {
     label: (tab) => pathLabel(tab.path, true),
     title: (tab) => tab.path,
     body: FileView,
+    keepAlive: false,
+    bodyProps: (tab, ctx) => ({ project: ctx.project, tab })
+  },
+  // A folder media gallery; path is relative to its root ('biblio' or 'project').
+  gallery: {
+    icon: galleryIcon,
+    label: (tab) => pathLabel(tab.path, true),
+    title: (tab) => (tab.root === 'biblio' ? `biblio/${tab.path}` : tab.path),
+    body: GalleryView,
     keepAlive: false,
     bodyProps: (tab, ctx) => ({ project: ctx.project, tab })
   },

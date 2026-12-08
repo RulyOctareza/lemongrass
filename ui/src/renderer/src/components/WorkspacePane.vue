@@ -45,6 +45,7 @@ import {
   closeTabsInPane,
   closeTabsInPaneById,
   docTabCount,
+  duplicateTabInPane,
   openFreshTabOnTask,
   documentPath,
   isDocumentTab,
@@ -370,6 +371,12 @@ function openMenu(event: MouseEvent, tabId: string): void {
 function menuPlace(zone: EdgeZone, duplicate: boolean): void {
   if (!menu.value) return
   placeTab(props.project, props.leaf.id, menu.value.tabId, props.leaf.id, zone, duplicate)
+  menu.value = null
+}
+
+function menuDuplicate(): void {
+  if (!menu.value) return
+  duplicateTabInPane(props.project, props.leaf.id, menu.value.tabId)
   menu.value = null
 }
 
@@ -1082,6 +1089,28 @@ onBeforeUnmount(() => {
         {{ direction.label }}
       </button>
       <template v-if="isDocumentTab(menuTab)">
+        <template v-if="menuTab.kind === 'gallery'">
+          <div class="menu-divider" />
+          <button class="menu-item" @click="menuDuplicate">
+            <svg
+              class="menu-icon"
+              width="14"
+              height="14"
+              viewBox="0 0 14 14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="4.5" y="4.5" width="7.5" height="7.5" rx="1.2" />
+              <path
+                d="M9.5 4.5V3.2A1.2 1.2 0 0 0 8.3 2H3.2A1.2 1.2 0 0 0 2 3.2v5.1a1.2 1.2 0 0 0 1.2 1.2h1.3"
+              />
+            </svg>
+            Duplicate
+          </button>
+        </template>
         <p class="menu-heading">Duplicate into new pane</p>
         <button
           v-for="direction in MENU_DIRECTIONS"

@@ -7,6 +7,7 @@ import {
   lstatSync,
   mkdirSync,
   openSync,
+  readdirSync,
   readFileSync,
   readSync,
   realpathSync,
@@ -20,6 +21,7 @@ import { lstat, opendir, readdir, stat } from 'fs/promises'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'path'
 import type { RunResult } from './gitRun'
 import type {
+  MediaItem,
   ProjectEntry,
   ProjectFileResult,
   ProjectListResult,
@@ -232,6 +234,40 @@ export async function listDir(
     return { entries }
   } catch (error) {
     return { error: errorCode(error) === 'notFound' ? 'notFound' : 'failed' }
+  }
+}
+
+// Lists images and videos directly inside one project folder, skipping symlinks outside the root.
+export function listProjectMedia(root: string, relDir: string): MediaItem[] | null {
+  const dir = resolveReal(root, relDir)
+  if (!dir) return null
+  try {
+    if (!statSync(dir).isDirectory()) return null
+    const items: MediaItem[] = []
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name)
+      if (!isConfined(root, full)) continue
+      const rel = toRelative(root, full)
+      const real = resolveReal(root, rel)
+      if (!real) continue
+      let info: Stats
+      try {
+        info = statSync(real)
+      } catch {
+        continue
+      }
+      if (!info.isFile()) continue
+      const ext = extname(real).toLowerCase()
+      const kind = IMAGE_MIME[ext] ? 'image' : VIDEO_MIME[ext] ? 'video' : null
+      if (!kind) continue
+      items.push({ name, path: rel, kind, modifiedMs: info.mtimeMs })
+    }
+    items.sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+    )
+    return items
+  } catch {
+    return null
   }
 }
 

@@ -7,7 +7,15 @@ import MarkdownEditor from './MarkdownEditor.vue'
 import TocViewer from './TocViewer.vue'
 import ReadOnlyFile from './ReadOnlyFile.vue'
 import MarkdownReader from './MarkdownReader.vue'
-import { editDoc, isMarkdownPath, openFile, documentsOf, type ProjectRef } from '../workspace'
+import {
+  editDoc,
+  isMarkdownPath,
+  openFile,
+  openGallery,
+  documentsOf,
+  type ProjectRef
+} from '../workspace'
+import { canOpenBiblioMedia } from '../galleryRouting'
 import type { WorkspaceTab } from '../../../preload/types'
 import { AppEmptyState } from '@sankasten'
 
@@ -35,10 +43,20 @@ function edit(value: string): void {
   editDoc(props.project, props.tab.path, value)
 }
 
-// Only markdown, scratchpad and toolbox files have a reader (main's ANY_FILE_TIERS); any other biblio path would show as missing.
+// Only markdown, scratchpad, toolbox files and biblio images have a reader; any other biblio path would show as missing.
 function openLinked(path: string): void {
-  if (isMarkdownPath(path) || path.startsWith('scratchpad/') || path.startsWith('toolbox/'))
+  if (
+    isMarkdownPath(path) ||
+    path.startsWith('scratchpad/') ||
+    path.startsWith('toolbox/') ||
+    canOpenBiblioMedia(path)
+  ) {
     openFile(props.project, path)
+  }
+}
+
+function openLinkedImage(path: string): void {
+  if (canOpenBiblioMedia(path)) openGallery(props.project, 'biblio', path)
 }
 </script>
 
@@ -63,6 +81,7 @@ function openLinked(path: string): void {
         :project-path="project.path"
         :note-path="tab.path"
         :open="openLinked"
+        :open-image="openLinkedImage"
         @update:model-value="edit"
       />
     </div>
@@ -74,7 +93,13 @@ function openLinked(path: string): void {
       :media-src="mediaSrc"
       :alt="tab.path"
     />
-    <MarkdownReader v-else :html="doc.html" :doc-path="tab.path" :open="openLinked" />
+    <MarkdownReader
+      v-else
+      :html="doc.html"
+      :doc-path="tab.path"
+      :open="openLinked"
+      :open-image="openLinkedImage"
+    />
   </div>
 </template>
 

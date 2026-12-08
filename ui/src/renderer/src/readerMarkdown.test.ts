@@ -39,6 +39,7 @@ test('relative images load through biblio-image against the doc folder', () => {
   assert.equal(url.protocol, 'biblio-image:')
   assert.equal(url.searchParams.get('f'), 'scratchpad/archive/some-task/images/a b.png')
   assert.equal(url.searchParams.get('p'), '/home/someone/project')
+  assert.match(html, /data-image-path="scratchpad\/archive\/some-task\/images\/a b\.png"/)
   assert.match(html, /alt="shot"/)
   assert.match(html, /title="t"/)
 })
@@ -50,10 +51,9 @@ test('an image climbing above biblio renders as text', () => {
 })
 
 test('an image with a scheme keeps its src', () => {
-  assert.match(
-    render('![x](https://example.invalid/x.png)'),
-    /src="https:\/\/example.invalid\/x.png"/
-  )
+  const html = render('![x](https://example.invalid/x.png)')
+  assert.match(html, /src="https:\/\/example.invalid\/x.png"/)
+  assert.doesNotMatch(html, /data-image-path=/)
 })
 
 test('headings carry unique GitHub-style anchors', () => {

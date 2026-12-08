@@ -23,6 +23,7 @@ import { PROJECT_FILE_SCHEME } from './projectFiles'
 import { byLatestActivity } from './biblioActivity'
 import { watchTree, type TreeWatch } from './biblioWatch'
 import { isBiblioCategory } from './biblioGuard'
+import { listBiblioMedia } from './biblioMedia'
 import {
   copyEntries,
   moveEntries,
@@ -31,7 +32,7 @@ import {
   VIDEO_MIME
 } from './projectFilesCore'
 import { mediaResponse } from './mediaFile'
-import type { BiblioOpsResult } from '../preload/types'
+import type { BiblioOpsResult, MediaItem } from '../preload/types'
 
 const IMAGES_DIR = 'images'
 // Tiers that hold files of any type: a task folder holds whatever the work needs and a toolbox
@@ -428,6 +429,18 @@ export function registerBiblioHandlers(getSender: () => WebContents | undefined)
         }
         if (stats.size > MAX_TEXT_BYTES) return { kind: 'tooLarge' }
         return { kind: 'text', text: readFileSync(target, 'utf-8') }
+      } catch {
+        return null
+      }
+    }
+  )
+
+  ipcMain.handle(
+    'biblio:listMedia',
+    (_event, projectPath: string, relativeDir: string): MediaItem[] | null => {
+      try {
+        const root = realpathSync(join(projectPath, 'biblio'))
+        return listBiblioMedia(root, relativeDir, ANY_FILE_TIERS)
       } catch {
         return null
       }

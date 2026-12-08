@@ -10,6 +10,7 @@ import type { WorkspaceTab } from '../../preload/types'
 const KINDS: Record<WorkspaceTab['kind'], true> = {
   doc: true,
   file: true,
+  gallery: true,
   shell: true,
   diff: true,
   conflict: true,

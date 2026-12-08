@@ -25,6 +25,7 @@ import {
   duplicateEntry,
   existingFiles,
   imagePath,
+  listProjectMedia,
   mediaPath,
   isSubsequence,
   isValidName,
@@ -271,4 +272,32 @@ test('existing files answers only files inside the project or its biblio', () =>
     ['src/a.ts', 'biblio/scratchpad/t/prd.md']
   )
   assert.deepEqual(existingFiles(project({}), ['biblio/x.md']), [])
+})
+
+test('listProjectMedia lists images and videos in one folder and skips escapes', () => {
+  const outside = project({ 'secret.png': 'x' })
+  const root = project({
+    'assets/img10.png': 'x',
+    'assets/img2.jpeg': 'x',
+    'assets/clip.webm': 'x',
+    'assets/readme.md': 'x',
+    'assets/icon.svg': '<svg/>',
+    'assets/nested/sub.png': 'x',
+    'biblio/scratchpad/t/a.png': 'x'
+  })
+  symlinkSync(join(outside, 'secret.png'), join(root, 'assets', 'escape.png'))
+
+  const items = listProjectMedia(root, 'assets')
+  assert.ok(items)
+  assert.deepEqual(
+    items.map((item) => ({ name: item.name, path: item.path, kind: item.kind })),
+    [
+      { name: 'clip.webm', path: 'assets/clip.webm', kind: 'video' },
+      { name: 'img2.jpeg', path: 'assets/img2.jpeg', kind: 'image' },
+      { name: 'img10.png', path: 'assets/img10.png', kind: 'image' }
+    ]
+  )
+  assert.equal(listProjectMedia(root, 'biblio/scratchpad/t'), null)
+  assert.equal(listProjectMedia(root, '../'), null)
+  assert.equal(listProjectMedia(root, 'assets/img10.png'), null)
 })

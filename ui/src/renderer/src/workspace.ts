@@ -30,6 +30,15 @@ import {
 import { stopFiles } from './components/ssh/files/filesStore'
 import { forgetServerEditor } from './components/ssh/editor/remoteFiles'
 import { isTabKind } from './tabKindNames'
+import {
+  canOpenBiblioMedia,
+  isMediaPath,
+  mediaDirOf,
+  newestGalleryTab,
+  nextGallerySeq,
+  retargetGalleryTab,
+  type GalleryRoot
+} from './galleryRouting'
 import { onTabState } from './tabStates'
 import { refreshTaskOwners, taskOfDocPath, taskOfTab } from './taskOwners'
 import { STALE_AFTER_MS, reorganizedTabs, staleTabs } from './paneOrder'
@@ -87,6 +96,7 @@ interface Contents {
 
 type DocTab = Extract<WorkspaceTab, { kind: 'doc' }>
 type FileTab = Extract<WorkspaceTab, { kind: 'file' }>
+type GalleryTab = Extract<WorkspaceTab, { kind: 'gallery' }>
 type DiffTab = Extract<WorkspaceTab, { kind: 'diff' }>
 type ConflictTab = Extract<WorkspaceTab, { kind: 'conflict' }>
 type HistoryTab = Extract<WorkspaceTab, { kind: 'history' }>
@@ -218,15 +228,36 @@ function newFileTab(path: string): FileTab {
   return { id: crypto.randomUUID(), kind: 'file', path }
 }
 
-// A document tab is a biblio doc or a project file: both read a file and can be split or cloned.
-export function isDocumentTab(tab: WorkspaceTab): tab is DocTab | FileTab {
-  return tab.kind === 'doc' || tab.kind === 'file'
+function newGalleryTab(root: GalleryRoot, path: string, createdSeq: number): GalleryTab {
+  return {
+    id: crypto.randomUUID(),
+    kind: 'gallery',
+    root,
+    dir: mediaDirOf(path),
+    path,
+    createdSeq
+  }
+}
+
+// Signals GalleryView to take keyboard focus when opened or activated, matching shell tab focus.
+export const galleryFocus = reactive({ tabId: '', seq: 0 })
+
+function requestGalleryFocus(tabId: string): void {
+  galleryFocus.tabId = tabId
+  galleryFocus.seq += 1
+}
+
+// A document tab reads a file or folder of media and can be split, duplicated, copied or read in a shell.
+export function isDocumentTab(tab: WorkspaceTab): tab is DocTab | FileTab | GalleryTab {
+  return tab.kind === 'doc' || tab.kind === 'file' || tab.kind === 'gallery'
 }
 
 // The project-relative path a document tab shows, for Copy path and Read in a new shell.
 export function documentPath(tab: WorkspaceTab): string | null {
   if (tab.kind === 'doc') return projectRelativePath(tab.path)
   if (tab.kind === 'file') return tab.path
+  if (tab.kind === 'gallery')
+    return tab.root === 'biblio' ? projectRelativePath(tab.path) : tab.path
   return null
 }
 
@@ -717,8 +748,13 @@ function adoptLayout(project: ProjectRef, layout: WorkspaceLayoutState): void {
   // Tabs saved before recency was recorded start their clock now rather than counting as stale.
   const recency = recencyOf(project.id)
   const loadedAt = Date.now()
-  for (const tab of tree.allLeaves(adopted.root).flatMap((leaf) => leaf.tabs)) {
+  const allTabs = tree.allLeaves(adopted.root).flatMap((leaf) => leaf.tabs)
+  let nextSeq = nextGallerySeq(allTabs)
+  for (const tab of allTabs) {
     recency[tab.id] ??= { seenAt: loadedAt }
+    if (tab.kind === 'gallery' && typeof tab.createdSeq !== 'number') {
+      tab.createdSeq = nextSeq++
+    }
   }
   layoutWatchers.get(project.id)?.()
   layoutWatchers.set(
@@ -770,9 +806,8 @@ export function activePath(projectId: string): string | null {
   if (!layout) return null
   const leaf = tree.findLeaf(layout.root, layout.focusedPaneId)
   const tab = leaf?.tabs.find((t) => t.id === leaf.activeTabId)
-  return tab?.kind === 'doc' && tabProjectId(layoutIdOf(projectId), tab) === projectId
-    ? tab.path
-    : null
+  const matches = tab?.kind === 'doc' || (tab?.kind === 'gallery' && tab.root === 'biblio')
+  return matches && tabProjectId(layoutIdOf(projectId), tab) === projectId ? tab.path : null
 }
 
 // Focuses the tab that shows a path, in the focused pane first and otherwise wherever it is, or
@@ -817,7 +852,70 @@ function openPathTab(
   return tab.id
 }
 
+// Retargets the newest open gallery tab to a file's directory, or opens one in the focused pane.
+// Earlier gallery tabs stay untouched as references when the user has duplicated the gallery.
+export function openGallery(
+  project: ProjectRef,
+  mediaRoot: GalleryRoot,
+  path: string,
+  split = false
+): void {
+  const layoutId = layoutIdOf(project.id)
+  const layout = workspaces[layoutId].layout
+  const root = layout.root
+  if (!root) {
+    const tab = ownedBy(project, newGalleryTab(mediaRoot, path, 1))
+    const leaf = tree.createLeaf<WorkspaceTab>([tab])
+    commit(project, leaf, leaf.id)
+    requestGalleryFocus(tab.id)
+    return
+  }
+  const leaves = tree.allLeaves(root)
+  const allTabs = leaves.flatMap((leaf) => leaf.tabs)
+  const focused = leaves.find((leaf) => leaf.id === layout.focusedPaneId) ?? leaves[0]
+  if (split) {
+    const tab = ownedBy(project, newGalleryTab(mediaRoot, path, nextGallerySeq(allTabs)))
+    const next = tree.splitWithTab(root, focused.id, 'right', tab)
+    commit(project, next, tree.findLeafByTab(next, tab.id)?.id)
+    requestGalleryFocus(tab.id)
+    return
+  }
+  const target = newestGalleryTab(allTabs)
+  if (target) {
+    target.root = mediaRoot
+    target.dir = mediaDirOf(path)
+    target.path = path
+    if (layoutId === project.id) delete target.projectId
+    else target.projectId = project.id
+    const holder = tree.findLeafByTab(root, target.id)
+    if (holder) {
+      commit(project, tree.setActiveTab(root, holder.id, target.id), holder.id)
+      requestGalleryFocus(target.id)
+      return
+    }
+  }
+  const tab = ownedBy(project, newGalleryTab(mediaRoot, path, nextGallerySeq(allTabs)))
+  commit(project, tree.addTab(root, focused.id, tab), focused.id)
+  requestGalleryFocus(tab.id)
+}
+
+export function setGalleryPath(project: ProjectRef, tabId: string, path: string): void {
+  const root = workspaces[layoutIdOf(project.id)]?.layout.root ?? null
+  if (!root) return
+  const tab = tree
+    .allLeaves(root)
+    .flatMap((leaf) => leaf.tabs)
+    .find((t): t is GalleryTab => t.id === tabId && t.kind === 'gallery')
+  if (!tab) return
+  tab.path = path
+  tab.dir = mediaDirOf(path)
+}
+
 export function openFile(project: ProjectRef, path: string): void {
+  if (canOpenBiblioMedia(path)) {
+    openGallery(project, 'biblio', path)
+    return
+  }
   openPathTab(
     project,
     (tab) => tab.kind === 'doc' && tab.path === path,
@@ -827,6 +925,10 @@ export function openFile(project: ProjectRef, path: string): void {
 }
 
 export function openProjectFile(project: ProjectRef, path: string): void {
+  if (isMediaPath(path)) {
+    openGallery(project, 'project', path)
+    return
+  }
   openPathTab(
     project,
     (tab) => tab.kind === 'file' && tab.path === path,
@@ -844,6 +946,10 @@ export function openSearchHit(
 ): void {
   if (projectPath.startsWith('biblio/')) {
     const path = projectPath.slice('biblio/'.length)
+    if (canOpenBiblioMedia(path)) {
+      openGallery(project, 'biblio', path, options.split)
+      return
+    }
     openPathTab(
       project,
       (tab) => tab.kind === 'doc' && tab.path === path,
@@ -851,6 +957,10 @@ export function openSearchHit(
       () => void loadDoc(project, path),
       options.split
     )
+    return
+  }
+  if (isMediaPath(projectPath)) {
+    openGallery(project, 'project', projectPath, options.split)
     return
   }
   const tabId = openPathTab(
@@ -868,9 +978,8 @@ export function activeFilePath(projectId: string): string | null {
   if (!layout) return null
   const leaf = tree.findLeaf(layout.root, layout.focusedPaneId)
   const tab = leaf?.tabs.find((t) => t.id === leaf.activeTabId)
-  return tab?.kind === 'file' && tabProjectId(layoutIdOf(projectId), tab) === projectId
-    ? tab.path
-    : null
+  const matches = tab?.kind === 'file' || (tab?.kind === 'gallery' && tab.root === 'project')
+  return matches && tabProjectId(layoutIdOf(projectId), tab) === projectId ? tab.path : null
 }
 
 // Reads a project file into its entry. A loaded entry is reread only when forced, which the file
@@ -907,11 +1016,18 @@ export async function loadProjectFile(
   entry.status = 'ready'
 }
 
-// Points file tabs at a renamed or moved path, the path itself and anything under it.
+// Points file and gallery tabs at a renamed or moved path, the path itself and anything under it.
 export function retargetFileTabs(project: ProjectRef, from: string, to: string): void {
   const moved = (path: string): string | null =>
     path === from ? to : path.startsWith(`${from}/`) ? to + path.slice(from.length) : null
   for (const tab of tabsOwnedBy(project.id)) {
+    if (tab.kind === 'gallery') {
+      const updated = retargetGalleryTab(tab, 'project', from, to)
+      if (!updated) continue
+      tab.dir = updated.dir
+      tab.path = updated.path
+      continue
+    }
     if (tab.kind !== 'file') continue
     const next = moved(tab.path)
     if (next === null) continue
@@ -941,6 +1057,13 @@ export async function flushDocsUnder(project: ProjectRef, prefix: string): Promi
 // of the archive reloads with the editability of its new place.
 export function retargetDocTabs(project: ProjectRef, from: string, to: string): void {
   for (const tab of tabsOwnedBy(project.id)) {
+    if (tab.kind === 'gallery') {
+      const updated = retargetGalleryTab(tab, 'biblio', from, to)
+      if (!updated) continue
+      tab.dir = updated.dir
+      tab.path = updated.path
+      continue
+    }
     if (tab.kind !== 'doc' || !isAtOrUnder(tab.path, from)) continue
     const next = to + tab.path.slice(from.length)
     tab.path = next
@@ -1365,8 +1488,11 @@ export function activateTab(project: ProjectRef, paneId: string, tabId: string):
   const root = workspaces[layoutIdOf(project.id)].layout.root
   if (!root) return
   commit(project, tree.setActiveTab(root, paneId, tabId), paneId)
-  if (tabsOf(project.id).some((tab) => tab.id === tabId && hasTerminal(tab))) {
+  const active = tabsOf(project.id).find((tab) => tab.id === tabId)
+  if (active && hasTerminal(active)) {
     focusShellAfterMount(tabId)
+  } else if (active?.kind === 'gallery') {
+    requestGalleryFocus(tabId)
   }
 }
 
@@ -1419,9 +1545,27 @@ export function placeTab(
   if (!root) return
   const source = tree.findLeaf(root, fromPaneId)?.tabs.find((tab) => tab.id === tabId)
   if (!source || (duplicate && !isDocumentTab(source))) return
+  const nextSeq =
+    duplicate && source.kind === 'gallery'
+      ? nextGallerySeq(tree.allLeaves(root).flatMap((leaf) => leaf.tabs))
+      : null
   const result = tree.placeTab(root, fromPaneId, tabId, toPaneId, zone, duplicate, index)
   if (!result) return
+  if (nextSeq !== null && result.placed.kind === 'gallery') {
+    result.placed.createdSeq = nextSeq
+  }
   commit(project, result.root, tree.findLeafByTab(result.root, result.placed.id)?.id)
+  if (result.placed.kind === 'gallery') requestGalleryFocus(result.placed.id)
+}
+
+export function duplicateTabInPane(project: ProjectRef, paneId: string, tabId: string): void {
+  const root = workspaces[layoutIdOf(project.id)].layout.root
+  if (!root) return
+  const leaf = tree.findLeaf(root, paneId)
+  if (!leaf) return
+  const index = leaf.tabs.findIndex((tab) => tab.id === tabId)
+  if (index === -1) return
+  placeTab(project, paneId, tabId, paneId, 'center', true, index + 1)
 }
 
 function closeMatching(
@@ -1446,9 +1590,11 @@ export function closeUnder(project: ProjectRef, prefix: string): void {
   closeMatching(
     project,
     (tab) =>
-      tab.kind === 'doc' &&
       belongs(project, tab) &&
-      (tab.path === prefix || tab.path.startsWith(`${prefix}/`))
+      ((tab.kind === 'doc' && isAtOrUnder(tab.path, prefix)) ||
+        (tab.kind === 'gallery' &&
+          tab.root === 'biblio' &&
+          (isAtOrUnder(tab.path, prefix) || isAtOrUnder(tab.dir, prefix))))
   )
 }
 
@@ -1476,6 +1622,7 @@ export function closeDocumentsInPane(project: ProjectRef, paneId: string): void 
 export function taskOfWorkspaceTab(project: ProjectRef, tab: WorkspaceTab): string | null {
   if (tab.kind === 'shell') return taskOfTab(tabProjectRef(project, tab).path, tab.id)
   if (tab.kind === 'doc') return taskOfDocPath(tab.path)
+  if (tab.kind === 'gallery' && tab.root === 'biblio') return taskOfDocPath(tab.path)
   if (tab.kind === 'file' && tab.path.startsWith('biblio/')) return taskOfDocPath(tab.path.slice(7))
   return null
 }

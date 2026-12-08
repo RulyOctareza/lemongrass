@@ -15,6 +15,7 @@ import {
   existingFiles,
   imagePath,
   listDir,
+  listProjectMedia,
   mediaPath,
   moveEntries,
   readProjectFile,
@@ -29,6 +30,7 @@ import {
 } from './projectFilesCore'
 import { mediaResponse } from './mediaFile'
 import type {
+  MediaItem,
   ProjectFileResult,
   ProjectFilesChange,
   ProjectListResult,
@@ -231,6 +233,17 @@ export function registerProjectFileHandlers(getSender: () => WebContents | undef
     (_event, projectPath: string, path: string): ProjectFileResult | null => {
       const root = realRoot(projectPath)
       return root ? readProjectFile(root, path) : null
+    }
+  )
+
+  ipcMain.handle(
+    'projectFiles:listMedia',
+    (_event, projectPath: string, dir: string): MediaItem[] | null => {
+      const root = realRoot(projectPath)
+      if (!root) return null
+      const items = listProjectMedia(root, dir)
+      if (items) watchDir(projectPath, root, dir, getSender)
+      return items
     }
   )
 

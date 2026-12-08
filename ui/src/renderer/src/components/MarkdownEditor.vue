@@ -49,6 +49,7 @@ const props = defineProps<{
   notePath?: string
   // Opens a relative link clicked in the preview, given its path relative to biblio/.
   open?: (path: string) => void
+  openImage?: (path: string) => void
 }>()
 
 const emit = defineEmits<{
@@ -663,6 +664,7 @@ onBeforeUnmount(() => {
         :html="previewHtml"
         :doc-path="notePath ?? ''"
         :open="openLinked"
+        :open-image="props.openImage"
         @toggle-task="onToggleTask"
       />
     </div>
