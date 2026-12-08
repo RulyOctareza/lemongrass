@@ -48,12 +48,22 @@ func recordTabState(store *session.Store, event string, payload hookEvent) {
 			store.SetTabState(tab, session.StatePrompting)
 		} else if payload.NotificationType == "idle_prompt" {
 			store.SetTabState(tab, session.StateIdle)
+			wakeIfOwed(store, tab)
 		}
 	case "Stop", "Interrupt":
 		store.SetTabState(tab, session.StateIdle)
-		if pending, err := store.PendingForTab(tab); err == nil && !pending.Empty() {
-			threadsvc.Wake(threadsvc.SocketPath())
-		}
+		wakeIfOwed(store, tab)
+	}
+}
+
+// A var so tests can observe idle-transition wakes without dialing the live daemon socket.
+var wakeThreadService = func() {
+	threadsvc.Wake(threadsvc.SocketPath())
+}
+
+func wakeIfOwed(store *session.Store, tab string) {
+	if pending, err := store.PendingForTab(tab); err == nil && !pending.Empty() {
+		wakeThreadService()
 	}
 }
 

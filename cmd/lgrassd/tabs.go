@@ -10,6 +10,7 @@ import (
 
 	"github.com/faizalv/lemongrass/internal/project"
 	"github.com/faizalv/lemongrass/internal/session"
+	"github.com/faizalv/lemongrass/internal/threadsvc"
 )
 
 func fail(err error) {
@@ -88,6 +89,11 @@ func cmdTabs(args []string) {
 		changed, err := store.InterruptTab(args[1])
 		if err != nil {
 			fail(err)
+		}
+		if changed {
+			if pending, err := store.PendingForTab(args[1]); err == nil && !pending.Empty() {
+				threadsvc.Wake(threadsvc.SocketPath())
+			}
 		}
 		json.NewEncoder(os.Stdout).Encode(map[string]bool{"changed": changed})
 	case "wrapup":

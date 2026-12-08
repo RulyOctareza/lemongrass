@@ -119,3 +119,33 @@ func TestOnlyPromptsAndToolCallsRecordActivity(t *testing.T) {
 		}
 	}
 }
+
+// Stop, Interrupt and idle_prompt each wake the thread service once a working tab turns idle with owed notifications.
+func TestIdleTransitionsWakeTheThreadServiceWhenOwed(t *testing.T) {
+	cases := []struct {
+		name    string
+		event   string
+		payload hookEvent
+	}{
+		{"Stop", "Stop", hookEvent{}},
+		{"Interrupt", "Interrupt", hookEvent{}},
+		{"idle_prompt", "Notification", hookEvent{NotificationType: "idle_prompt"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := storeWithPendingMention(t)
+			store.SetActiveTabState(notifyTabTarget, session.StateWorking)
+
+			wakes := 0
+			prev := wakeThreadService
+			wakeThreadService = func() { wakes++ }
+			t.Cleanup(func() { wakeThreadService = prev })
+
+			tc.payload.TabID = notifyTabTarget
+			recordTabState(store, tc.event, tc.payload)
+			if wakes != 1 {
+				t.Errorf("wakes after %s = %d, want 1", tc.name, wakes)
+			}
+		})
+	}
+}

@@ -8,13 +8,13 @@ import (
 	"time"
 )
 
-func TestOnlyAnOpenPromptHoldsANudge(t *testing.T) {
+func TestOnlyIdleOrUnsetTabIsReadyForNudge(t *testing.T) {
 	store := openTestStore(t)
 
 	if ready, err := store.TabReadyForNudge(tabA); err != nil || !ready {
 		t.Errorf("a tab with no state = %v, %v, want ready", ready, err)
 	}
-	for state, want := range map[string]bool{StateIdle: true, StateWorking: true, StatePrompting: false} {
+	for state, want := range map[string]bool{StateIdle: true, StateWorking: false, StatePrompting: false} {
 		if err := store.SetTabState(tabA, state); err != nil {
 			t.Fatalf("SetTabState(%s): %v", state, err)
 		}

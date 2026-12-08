@@ -98,11 +98,12 @@ func (s *Store) TabStates() (map[string]string, error) {
 	return out, rows.Err()
 }
 
-// True unless a permission prompt or question picker is open, where a typed Enter would answer it. A busy agent queues typed input for its next tool call, so working does not block.
+// True when the tab is idle or has no recorded state. A working tab receives notifications through hooks instead of
+// stdin, and a prompting tab has an open permission prompt or question picker that a typed Enter would answer.
 func (s *Store) TabReadyForNudge(tabID string) (bool, error) {
 	state, err := s.TabState(tabID)
 	if err != nil {
 		return false, err
 	}
-	return state != StatePrompting, nil
+	return state == "" || state == StateIdle, nil
 }

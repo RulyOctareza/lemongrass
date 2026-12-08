@@ -6,6 +6,7 @@ package session
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func rowStates(t *testing.T, store *Store, tab string) map[string]int {
@@ -177,5 +178,141 @@ func TestReadUnreadTakesTheOldestWindow(t *testing.T) {
 	all, _, _ := store.ReadUnread(id, tabB, 0, MaxUnreadRead)
 	if len(all) != 15 {
 		t.Errorf("a read at MaxUnreadRead returned %d, want the whole burst", len(all))
+	}
+}
+
+func ageSentRows(t *testing.T, store *Store, tab string) {
+	t.Helper()
+	past := time.Now().Add(-RetypeAfter - time.Second).UTC().Format(time.RFC3339Nano)
+	if _, err := store.db.Exec(`UPDATE lg_notifications SET sent_at = ? WHERE target_tab_id = ? AND state = 'sent'`, past, tab); err != nil {
+		t.Fatalf("aging sent rows: %v", err)
+	}
+}
+
+// A working tab gets notifications through hooks, never stdin; once idle, unseen pending rows wake it at once.
+func TestWorkingTabHoldsStdinNudgesUntilIdle(t *testing.T) {
+	store := openTestStore(t)
+	seedTabs(store)
+	store.SetActiveTabState(tabB, StateWorking)
+
+	id, _ := store.CreateThread(tabA, "Review", "one !>>"+tabB+"<<!")
+	store.PostMessage(tabC, id, "two !>>"+tabB+"<<!")
+	if ok, err := store.InsertAskAnswered(tabB, "abcd2345"); err != nil || !ok {
+		t.Fatalf("InsertAskAnswered = %v, %v", ok, err)
+	}
+
+	if pending, _ := store.PendingForTab(tabB); !pending.Empty() {
+		t.Errorf("working tab PendingForTab = %+v, want empty", pending)
+	}
+	if tabs, _ := store.PendingTabs(); len(tabs) != 0 {
+		t.Errorf("working tab PendingTabs = %v, want empty", tabs)
+	}
+	if line, ok := store.ConsumePending(tabB); ok {
+		t.Errorf("working tab ConsumePending = %q, want nothing typed", line)
+	}
+	if surfaced, _ := store.SurfaceableAtTool(tabB); len(surfaced.Threads) != 1 || surfaced.Threads[0].You.Count != 2 || len(surfaced.Events) != 1 {
+		t.Fatalf("hook context = %+v, want thread burst and ask", surfaced)
+	}
+
+	store.SetTabState(tabB, StateIdle)
+	if tabs, _ := store.PendingTabs(); len(tabs) != 1 || tabs[0] != tabB {
+		t.Fatalf("idle PendingTabs = %v, want tabB", tabs)
+	}
+	line, ok := store.ConsumePending(tabB)
+	if !ok || !strings.Contains(line, "2 for you from aaaaaaaa, bbbbbbbb") || !strings.Contains(line, "ask abcd2345") {
+		t.Errorf("idle ConsumePending = %q, %v, want coalesced thread and ask lines", line, ok)
+	}
+}
+
+// Reading a thread mid-turn settles hook-delivered messages and leaves nothing owed when the turn finishes.
+func TestMidTurnReadsLeaveNothingOwedOnIdle(t *testing.T) {
+	store := openTestStore(t)
+	seedTabs(store)
+	store.SetActiveTabState(tabB, StateWorking)
+
+	id, _ := store.CreateThread(tabA, "Review", "one !>>"+tabB+"<<!")
+	surfaced, _ := store.SurfaceableAtTool(tabB)
+	store.MarkNotificationsSent(surfaced.RowIDs())
+	msgs, _, _ := store.ReadUnread(id, tabB, 0, MaxUnreadRead)
+	store.MarkMessagesRead(tabB, []int64{msgs[0].ID})
+
+	store.PostMessage(tabC, id, "two !>>"+tabB+"<<!")
+	if line, ok := store.ConsumePending(tabB); ok {
+		t.Fatalf("mid-turn post after read typed %q", line)
+	}
+	msgs, _, _ = store.ReadUnread(id, tabB, msgs[0].ID, MaxUnreadRead)
+	store.MarkMessagesRead(tabB, []int64{msgs[0].ID})
+
+	store.SetTabState(tabB, StateIdle)
+	if line, ok := store.ConsumePending(tabB); ok {
+		t.Errorf("after mid-turn reads and idle, ConsumePending = %q, want empty", line)
+	}
+}
+
+// A thread surfaced via hook context that stays unread rescues once RetypeAfter passes while idle, bounded by MaxTypings.
+func TestUnreadSentRowsRescueAfterRetypeWindowWhenIdle(t *testing.T) {
+	store := openTestStore(t)
+	seedTabs(store)
+	store.SetActiveTabState(tabB, StateWorking)
+
+	store.CreateThread(tabA, "Review", "one !>>"+tabB+"<<!")
+	surfaced, _ := store.SurfaceableAtTool(tabB)
+	store.MarkNotificationsSent(surfaced.RowIDs())
+
+	store.SetTabState(tabB, StateIdle)
+	if tabs, _ := store.PendingTabs(); len(tabs) != 0 {
+		t.Errorf("fresh sent row PendingTabs = %v, want empty before RetypeAfter", tabs)
+	}
+	if line, ok := store.ConsumePending(tabB); ok {
+		t.Errorf("fresh sent row ConsumePending = %q, want empty before RetypeAfter", line)
+	}
+
+	ageSentRows(t, store, tabB)
+	if tabs, _ := store.PendingTabs(); len(tabs) != 1 || tabs[0] != tabB {
+		t.Fatalf("aged sent row PendingTabs = %v, want tabB", tabs)
+	}
+	line, ok := store.ConsumePending(tabB)
+	if !ok || !strings.Contains(line, "1 for you from aaaaaaaa") {
+		t.Fatalf("rescue line = %q, %v, want the unread sender", line, ok)
+	}
+	var attempts int
+	store.db.QueryRow(`SELECT attempts FROM lg_notifications WHERE target_tab_id = ?`, tabB).Scan(&attempts)
+	if attempts != 2 {
+		t.Errorf("attempts after sent rescue = %d, want 2", attempts)
+	}
+
+	ageTypedRows(t, store, tabB)
+	if _, ok := store.ConsumePending(tabB); !ok {
+		t.Error("final rescue up to MaxTypings not composed")
+	}
+	ageTypedRows(t, store, tabB)
+	if _, ok := store.ConsumePending(tabB); ok {
+		t.Errorf("rescued past %d typings", MaxTypings)
+	}
+}
+
+// An unseen pending row on an idle tab is never blocked by an earlier hook-sent row on the same thread.
+func TestFreshSentRowDoesNotBlockPendingRowOnIdle(t *testing.T) {
+	store := openTestStore(t)
+	seedTabs(store)
+	store.SetActiveTabState(tabB, StateWorking)
+
+	id, _ := store.CreateThread(tabA, "Review", "one !>>"+tabB+"<<!")
+	surfaced, _ := store.SurfaceableAtTool(tabB)
+	store.MarkNotificationsSent(surfaced.RowIDs())
+	store.PostMessage(tabC, id, "two !>>"+tabB+"<<!")
+
+	store.SetTabState(tabB, StateIdle)
+	if tabs, _ := store.PendingTabs(); len(tabs) != 1 || tabs[0] != tabB {
+		t.Fatalf("PendingTabs = %v, want tabB owed immediately", tabs)
+	}
+	line, ok := store.ConsumePending(tabB)
+	if !ok || !strings.Contains(line, "2 for you from aaaaaaaa, bbbbbbbb") {
+		t.Fatalf("line = %q, %v, want both unread senders coalesced", line, ok)
+	}
+	var low, high int
+	store.db.QueryRow(`SELECT MIN(attempts), MAX(attempts) FROM lg_notifications WHERE target_tab_id = ?`, tabB).Scan(&low, &high)
+	if low != 1 || high != 1 {
+		t.Errorf("attempts %d..%d, want first stdin typing at 1", low, high)
 	}
 }

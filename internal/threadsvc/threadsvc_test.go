@@ -21,6 +21,7 @@ const (
 	tabClaude = "aaaaaaaa-1111-4111-8111-111111111111"
 	tabCodex  = "bbbbbbbb-2222-4222-8222-222222222222"
 	tabAuthor = "cccccccc-3333-4333-8333-333333333333"
+	tabAgy    = "dddddddd-4444-4444-8444-444444444444"
 )
 
 func openStore(t *testing.T) *session.Store {
@@ -34,6 +35,7 @@ func openStore(t *testing.T) *session.Store {
 	store.RegisterTab(tabClaude, "claude")
 	store.RegisterTab(tabCodex, "codex")
 	store.RegisterTab(tabAuthor, "codex")
+	store.RegisterTab(tabAgy, "agy")
 	return store
 }
 
@@ -262,9 +264,9 @@ func TestRunScansAtStartAndRetriesDueRows(t *testing.T) {
 	}
 }
 
-// The agent queues typed input while it works, so a turn in progress does not hold the line.
-func TestATabMidTurnIsNudgedAtOnce(t *testing.T) {
-	for _, tab := range []string{tabClaude, tabCodex} {
+// A working tab receives notifications through hooks instead of stdin, and gets one coalesced nudge once it turns idle.
+func TestATabMidTurnIsNotNudgedUntilIdle(t *testing.T) {
+	for _, tab := range []string{tabClaude, tabCodex, tabAgy} {
 		t.Run(tab, func(t *testing.T) {
 			store := openStore(t)
 			store.CreateThread(tabAuthor, "Review", "a !>>"+tab+"<<!")
@@ -275,8 +277,17 @@ func TestATabMidTurnIsNudgedAtOnce(t *testing.T) {
 			svc.deliver.Nudge = rec.nudge
 
 			svc.Wake()
+			if rec.count() != 0 {
+				t.Fatalf("nudges for a tab mid-turn = %d, want 0", rec.count())
+			}
+			if surfaced, _ := store.SurfaceableAtTool(tab); len(surfaced.Threads) != 1 {
+				t.Fatalf("hook context while working = %+v, want the pending row", surfaced)
+			}
+
+			store.SetTabState(tab, session.StateIdle)
+			svc.Wake()
 			if rec.count() != 1 {
-				t.Fatalf("nudges for a tab mid-turn = %d, want 1", rec.count())
+				t.Fatalf("nudges once idle = %d, want 1", rec.count())
 			}
 		})
 	}
