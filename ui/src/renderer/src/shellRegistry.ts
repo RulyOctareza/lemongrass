@@ -8,7 +8,8 @@ import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { accountIsDeleted, accountsSettled } from './accounts'
-import { isResumableCommand, spawnArgs } from './shellAgents'
+import { isResumableCommand, isShellEntry, spawnArgs } from './shellAgents'
+import { attachShellMarks, forgetShellMarks } from './shellMarks'
 import { appearance, terminalScheme } from './appearance'
 import { terminalFontReady, terminalLook } from './terminalLook'
 import { attachTerminalLinks } from './terminalLinks'
@@ -33,8 +34,8 @@ export function cleanTitle(title: string): string {
 const titlePushTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
 function pushTitle(spec: ShellSpec, title: string): void {
-  if (!spec.cwd) return
-  const cwd = spec.cwd
+  const cwd = spec.project ?? spec.cwd
+  if (!cwd) return
   clearTimeout(titlePushTimers.get(spec.id))
   titlePushTimers.set(
     spec.id,
@@ -51,6 +52,11 @@ export interface ShellSpec {
   // Arguments the command always starts with, such as a server tab's ssh options.
   args?: string[]
   cwd?: string
+  // The tab's launch project. A Shell tab's cwd follows its shell's folder, so the project is kept apart for what
+  // belongs to it, and is where the shell starts when the saved folder is gone.
+  project?: string
+  // The command a Shell tab had pinned when lemongrass closed, typed again at its first prompt.
+  pin?: string
   account?: string
   thinker?: boolean
 }
@@ -218,6 +224,11 @@ function createSession(spec: ShellSpec): ShellSession {
     disposed: false,
     hidden: false
   }
+  if (isShellEntry(spec.command)) {
+    attachShellMarks(term, spec.id, spec.pin, (text) => {
+      if (session.shellId) window.api.pty.write(session.shellId, text)
+    })
+  }
 
   term.onTitleChange((raw) => {
     const title = cleanTitle(raw)
@@ -280,6 +291,7 @@ async function start(session: ShellSession): Promise<void> {
     command: spec.command,
     args,
     cwd: spec.cwd,
+    fallbackCwd: isShellEntry(spec.command) ? spec.project : undefined,
     account: spec.account,
     orientation: spec.thinker ? 'thinker' : 'tab',
     managedCompaction: managedCompactionFor(spec.command),
@@ -564,6 +576,7 @@ export function disposeShell(tabId: string): void {
   delete shellTitles[tabId]
   delete shellRestoreFailures[tabId]
   delete shellAccountGone[tabId]
+  forgetShellMarks(tabId)
   session.disposed = true
   clearTimeout(session.nudgeTimer)
   clearTimeout(session.ptyTimer)

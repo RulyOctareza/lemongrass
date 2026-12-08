@@ -84,6 +84,9 @@ import { tabActivity } from '../tabStates'
 import { tabHasBrowser, tabHasDevice } from '../tabTools'
 import { deviceIcon, webIcon } from '../icons'
 import { groupMembersOf, workingProjectOf } from '../workingProjects'
+import { projectAt, shellFolders, shellRunning, togglePin } from '../shellMarks'
+import { isShellEntry } from '../shellAgents'
+import { isWindows } from '../platform'
 import type { WorkspaceLayoutNode, WorkspaceTab } from '../../../preload/types'
 
 type Leaf = Extract<WorkspaceLayoutNode, { type: 'leaf' }>
@@ -121,7 +124,13 @@ const shellWorking = computed(() => {
   const members = groupMembersOf(props.project.id)
   if (!members) return undefined
   const launch = tabProjectRef(props.project, active)
-  const working = workingProjectOf(active.id, launch.id)
+  // A Shell tab is wherever its shell's folder is, and names no project once it leaves every member.
+  const folder = isShellEntry(active.command) ? (shellFolders[active.id] ?? active.cwd) : undefined
+  const inFolder = folder ? projectAt(folder, members, isWindows) : undefined
+  if (folder && !inFolder) return undefined
+  const working = inFolder
+    ? { project: inFolder, switched: false }
+    : workingProjectOf(active.id, launch.id)
   if (!working) return undefined
   const others = members.filter((p) => p.id !== working.project.id).map((p) => p.name)
   // Two names at most, so a large group keeps the tooltip to one line; the switcher lists the whole group.
@@ -134,6 +143,24 @@ const shellWorking = computed(() => {
   return {
     project: working.project,
     tip: working.switched && from ? `${tip} It switched here from ${from.name}.` : tip
+  }
+})
+
+// A Shell tab's command that runs again when lemongrass reopens: shown while a command runs, or while a restored
+// pin waits for its first prompt.
+const shellPin = computed(() => {
+  const active = activeTab.value
+  if (active?.kind !== 'shell' || !isShellEntry(active.command)) return null
+  const running = shellRunning[active.id]
+  if (!active.pin && !running) return null
+  const command = active.pin ?? running
+  return {
+    tabId: active.id,
+    command,
+    pinned: !!active.pin,
+    tip: active.pin
+      ? `${command}\nRuns again when lemongrass reopens. Click to unpin.`
+      : `${command}\nPin it to run it again when lemongrass reopens.`
   }
 })
 
@@ -945,7 +972,15 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      v-if="shellGroup || shellWorking || shellAccount || shellUsage || shellContext || shellTurns"
+      v-if="
+        shellGroup ||
+        shellWorking ||
+        shellPin ||
+        shellAccount ||
+        shellUsage ||
+        shellContext ||
+        shellTurns
+      "
       class="group-strip"
     >
       <span v-if="shellAccount" v-tip="`Account: ${shellAccount}`" class="strip-item">
@@ -968,6 +1003,19 @@ onBeforeUnmount(() => {
       <span v-if="shellWorking" v-tip="shellWorking.tip" class="strip-item">
         <StripIcon name="home" />
         {{ shellWorking.project.name }}
+      </span>
+      <span v-if="shellPin" class="strip-item">
+        <AppIconButton
+          size="xs"
+          tone="accent"
+          :pressed="shellPin.pinned"
+          :label="shellPin.pinned ? 'Unpin command' : 'Pin command'"
+          :title="shellPin.tip"
+          @click="togglePin(shellPin.tabId)"
+        >
+          <StripIcon name="pin" />
+        </AppIconButton>
+        <span class="strip-command">{{ shellPin.command }}</span>
       </span>
       <span v-if="shellUsage" v-tip="shellUsage.title" class="strip-item">
         <StripIcon name="usage" />
@@ -1288,6 +1336,12 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+.strip-command {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
 }
 
 .strip-group {

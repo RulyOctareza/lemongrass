@@ -47,6 +47,11 @@ export const SHELL_AGENTS: readonly ShellAgent[] = [
   }
 ]
 
+// The Shell entry: a plain shell started through lemongrass's own init, which reports its folder and commands.
+export function isShellEntry(command: string): boolean {
+  return SHELL_AGENTS.some((agent) => agent.id === 'shell' && agent.command === command)
+}
+
 export const PICKABLE_SHELL_AGENTS: readonly ShellAgent[] = SHELL_AGENTS.filter(
   (agent) => !agent.hidden
 )

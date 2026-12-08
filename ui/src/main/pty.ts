@@ -2,6 +2,7 @@
 // Copyright (C) 2026 The Lemongrass Authors
 
 import { ipcMain, WebContents } from 'electron'
+import { existsSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
 import * as pty from 'node-pty'
@@ -50,6 +51,8 @@ interface SpawnOptions {
   args?: string[]
   /** Working directory: the project the shell is scoped to. */
   cwd?: string
+  /** Where a Shell tab starts when cwd, the folder its shell last reported, no longer exists. */
+  fallbackCwd?: string
   /** Workspace tab id, exposed to the agent process so its session hooks can tie a session to this tab. */
   tabId?: string
   /** Claude account name; the agent then runs with that account's config directory. */
@@ -202,11 +205,12 @@ export function registerPtyHandlers(
       opts.command === SHELL_COMMAND
         ? shellTabLaunch(launch.file, launch.args, env, homedir())
         : { args: launch.args, env }
+    const missing = opts.fallbackCwd && opts.cwd && !existsSync(opts.cwd)
     const proc = pty.spawn(launch.file, child.args, {
       name: 'xterm-256color',
       cols: opts.cols ?? 80,
       rows: opts.rows ?? 24,
-      cwd: opts.cwd ?? homedir(),
+      cwd: (missing ? opts.fallbackCwd : opts.cwd) ?? homedir(),
       env: child.env as Record<string, string>
     })
 

@@ -15,6 +15,7 @@ import {
   setShellResume
 } from './shellRegistry'
 import { accountIsDeleted, preferredAccount, setPreferredAccount } from './accounts'
+import { setShellPlaceAccess } from './shellMarks'
 import { depsStore } from './deps'
 import { agentMissing } from './depsView'
 import { defaultGroupColor, groupColorVar, isGroupColor, type GroupColor } from './groupColors'
@@ -111,11 +112,14 @@ export const shellPicker = reactive<{
   placement: ShellPlacement | null
   selectedId: string
   account: string | undefined
+  // The folder a Shell tab starts in, picked from the sibling group; agents always launch at the anchor.
+  startPath: string | undefined
 }>({
   open: false,
   placement: null,
   selectedId: preferredShellAgentId(),
-  account: undefined
+  account: undefined,
+  startPath: undefined
 })
 
 const workspaces = reactive<Record<string, Workspace>>({})
@@ -271,7 +275,12 @@ function tabsOf(projectId: string): WorkspaceTab[] {
   return tree.allLeaves(workspaces[layoutIdOf(projectId)].layout.root).flatMap((leaf) => leaf.tabs)
 }
 
-function newShellTab(project: ProjectRef, agent: ShellAgent, account?: string): ShellTab {
+function newShellTab(
+  project: ProjectRef,
+  agent: ShellAgent,
+  account?: string,
+  startPath?: string
+): ShellTab {
   const count = tabsOf(project.id).filter(
     (tab) => tab.kind === 'shell' && tab.command === agent.command
   ).length
@@ -280,8 +289,9 @@ function newShellTab(project: ProjectRef, agent: ShellAgent, account?: string): 
     kind: 'shell',
     label: `${agent.label} ${count + 1}`,
     command: agent.command,
-    // Every new tab of a group launches at the anchor, so the group shares one prompt cache entry.
-    cwd: layoutRefOf(project).path,
+    // Every new agent tab of a group launches at the anchor, so the group shares one prompt cache entry. A Shell tab
+    // holds no agent session, so it may start in any member.
+    cwd: (agent.id === 'shell' && startPath) || layoutRefOf(project).path,
     ...(account ? { account } : {})
   }
 }
@@ -294,6 +304,8 @@ export function openShellPicker(placement: ShellPlacement): void {
   shellPicker.placement = placement
   shellPicker.selectedId = preferredShellAgentId()
   shellPicker.account = preferredAccount()
+  // WorkspaceView sets the picked project, since a placement names the group's layout project.
+  shellPicker.startPath = undefined
   shellPicker.open = true
 }
 
@@ -311,19 +323,34 @@ export function confirmShellPicker(agentId?: string): void {
   setPreferredShellAgentId(agent.id)
   const account = agent.id === 'claude' ? shellPicker.account : undefined
   if (agent.id === 'claude') setPreferredAccount(account)
+  const startPath = agent.id === 'shell' ? shellPicker.startPath : undefined
   shellPicker.open = false
   shellPicker.placement = null
   shellPicker.selectedId = agent.id
 
   if (placement.kind === 'tab') {
-    addShellWithAgent(placement.project, agent, placement.paneId, account)
+    addShellWithAgent(placement.project, agent, placement.paneId, account, startPath)
     return
   }
   if (placement.kind === 'split') {
-    addShellInNewPaneWithAgent(placement.project, placement.paneId, placement.zone, agent, account)
+    addShellInNewPaneWithAgent(
+      placement.project,
+      placement.paneId,
+      placement.zone,
+      agent,
+      account,
+      startPath
+    )
     return
   }
-  openInNewShellWithAgent(placement.project, placement.paneId, placement.tabId, agent, account)
+  openInNewShellWithAgent(
+    placement.project,
+    placement.paneId,
+    placement.tabId,
+    agent,
+    account,
+    startPath
+  )
 }
 
 // Every open tab that belongs to a project, in whichever layout it sits.
@@ -1232,10 +1259,11 @@ function addShellWithAgent(
   project: ProjectRef,
   agent: ShellAgent,
   paneId?: string,
-  account?: string
+  account?: string,
+  startPath?: string
 ): void {
   const layout = workspaces[layoutIdOf(project.id)].layout
-  const tab = newShellTab(project, agent, account)
+  const tab = newShellTab(project, agent, account, startPath)
   const root = layout.root
   if (!root) {
     const leaf = tree.createLeaf<WorkspaceTab>([tab])
@@ -1261,11 +1289,12 @@ function addShellInNewPaneWithAgent(
   paneId: string,
   zone: EdgeZone,
   agent: ShellAgent,
-  account?: string
+  account?: string,
+  startPath?: string
 ): void {
   const root = workspaces[layoutIdOf(project.id)].layout.root
   if (!root) return
-  const tab = newShellTab(project, agent, account)
+  const tab = newShellTab(project, agent, account, startPath)
   const next = tree.splitWithTab(root, paneId, zone, tab)
   commit(project, next, tree.findLeafByTab(next, tab.id)?.id)
   focusShellAfterMount(tab.id)
@@ -1280,13 +1309,14 @@ function openInNewShellWithAgent(
   paneId: string,
   tabId: string,
   agent: ShellAgent,
-  account?: string
+  account?: string,
+  startPath?: string
 ): void {
   const root = workspaces[layoutIdOf(project.id)].layout.root
   const source = tree.findLeaf(root, paneId)?.tabs.find((tab) => tab.id === tabId)
   const path = source ? documentPath(source) : null
   if (!root || path === null) return
-  const tab = newShellTab(project, agent, account)
+  const tab = newShellTab(project, agent, account, startPath)
   // The 'shell' agent spawns zsh directly, which treats a positional prompt argument as a script path to source.
   if (agent.id !== 'shell') {
     setShellArgs(
@@ -1638,6 +1668,22 @@ export async function decoupleProjectTabs(anchor: ProjectRef, sibling: ProjectRe
   initPromises.set(sibling.id, Promise.resolve())
   await loadOpenDocuments(sibling)
 }
+
+// A Shell tab's folder and pin live on the saved tab, so the layout's own save keeps them across a restart.
+setShellPlaceAccess({
+  pin: (tabId) => shellTabById(tabId)?.tab.pin,
+  cwd: (tabId) => shellTabById(tabId)?.tab.cwd,
+  setCwd: (tabId, cwd) => {
+    const tab = shellTabById(tabId)?.tab
+    if (tab) tab.cwd = cwd
+  },
+  setPin: (tabId, pin) => {
+    const tab = shellTabById(tabId)?.tab
+    if (!tab) return
+    if (pin) tab.pin = pin
+    else delete tab.pin
+  }
+})
 
 onShellAccountChange((tabId, account) => {
   for (const projectId of Object.keys(workspaces)) {

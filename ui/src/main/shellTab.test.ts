@@ -10,6 +10,7 @@ import { delimiter, join } from 'node:path'
 import { test } from 'node:test'
 // @ts-ignore node --test imports the .ts source by its extension
 import {
+  MARK_OSC,
   SHELL_TAB_ENV,
   shellInit,
   shellTabEnv,
@@ -39,11 +40,23 @@ function homeWithReorderingRc(): string {
   return home
 }
 
-function runShell(file: string, home: string, input: string): string {
-  const launch = shellTabLaunch(file, [], { HOME: home, PATH: '/usr/bin:/bin' }, home, 'linux')
+function runShell(
+  file: string,
+  home: string,
+  input: string,
+  extra: Record<string, string> = {}
+): string {
+  const launch = shellTabLaunch(
+    file,
+    [],
+    { HOME: home, PATH: '/usr/bin:/bin', ...extra },
+    home,
+    'linux'
+  )
   const result = spawnSync(file, [...launch.args, '-i'], {
     env: { ...launch.env, XDG_CONFIG_HOME: join(home, '.config') } as Record<string, string>,
     input,
+    cwd: home,
     encoding: 'utf8',
     timeout: 10_000
   })
@@ -121,4 +134,46 @@ test('a failed shim write still sets the marker', () => {
   const env = shellTabEnv({ PATH: '/usr/bin' }, undefined)
   assert.equal(env.PATH, '/usr/bin')
   assert.equal(env[SHELL_TAB_ENV], '1')
+})
+
+function marks(out: string): string[] {
+  const found = out.matchAll(new RegExp(`\x1b\\]${MARK_OSC};([^\x07]*)\x07`, 'g'))
+  return [...found].map((m) => m[1])
+}
+
+const bash = onPath('bash')
+
+test('bash reports its folder at each prompt and the line it runs', { skip: !bash }, () => {
+  const home = mkdtempSync(join(tmpdir(), 'shellhome-'))
+  mkdirSync(join(home, 'sub'))
+  const out = runShell(bash!, home, 'cd sub\necho "a;b" | cat\nexit\n', { HISTFILE: '/dev/null' })
+  // Without a terminal the prompt goes to stderr and PS0's output to stdout, so each kind is checked in order.
+  const found = marks(out)
+  assert.deepEqual(
+    found.filter((mark) => mark.startsWith('prompt;')),
+    [`prompt;${home}`, `prompt;${join(home, 'sub')}`, `prompt;${join(home, 'sub')}`]
+  )
+  assert.deepEqual(
+    found.filter((mark) => mark.startsWith('start;')),
+    ['start;cd sub', 'start;echo "a;b" | cat', 'start;exit']
+  )
+})
+
+test('bash sends a line history skipped as empty', { skip: !bash }, () => {
+  const home = mkdtempSync(join(tmpdir(), 'shellhome-'))
+  const out = runShell(bash!, home, 'echo one\n echo hidden\nexit\n', {
+    HISTFILE: '/dev/null',
+    HISTCONTROL: 'ignoreboth'
+  })
+  assert.deepEqual(
+    marks(out).filter((mark) => mark.startsWith('start;')),
+    ['start;echo one', 'start;', 'start;exit']
+  )
+})
+
+test('PowerShell reports its folder and wraps the prompt and line reader', () => {
+  const script = shellInit('/usr/bin/pwsh', '/d', {}).args[2]
+  assert.match(script, new RegExp(`\\]${MARK_OSC};`))
+  assert.match(script, /function global:prompt/)
+  assert.match(script, /function global:PSConsoleHostReadLine/)
 })

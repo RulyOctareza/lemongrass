@@ -10,6 +10,8 @@ export interface PtySpawnOptions {
   command: string
   args?: string[]
   cwd?: string
+  /** Where a Shell tab starts when its saved folder no longer exists. */
+  fallbackCwd?: string
   tabId?: string
   account?: string
   orientation?: 'tab' | 'thinker'
@@ -1100,7 +1102,10 @@ export type WorkspaceTab =
       kind: 'shell'
       label: string
       command: string
+      // Where the shell starts. A Shell tab's follows the folder its shell reports at each prompt.
       cwd?: string
+      // A Shell tab's command to run again when lemongrass reopens.
+      pin?: string
       account?: string
       thinker?: boolean
       projectId?: string

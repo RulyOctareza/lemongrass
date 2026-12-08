@@ -2,7 +2,7 @@
 <!-- Copyright (C) 2026 The Lemongrass Authors -->
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { AppBanner, AppButton, AppEmptyState, AppModal, AppPad } from '@sankasten'
 import WorkspaceLayout from './WorkspaceLayout.vue'
 import {
@@ -19,10 +19,13 @@ import { agentMissing } from '../depsView'
 import MarkedText from './MarkedText.vue'
 import type { NamePart } from '../tabNames'
 import { PICKABLE_SHELL_AGENTS, shellAgentById } from '../shellAgents'
+import { groupMembersOf } from '../workingProjects'
 import AgentIcon from './AgentIcon.vue'
 
 const props = defineProps<{
   project: ProjectRef
+  // The member of a group the human picked; the layout project above is the group's anchor.
+  picked?: ProjectRef
 }>()
 
 const workspace = computed(() => workspaceOf(props.project.id))
@@ -40,6 +43,22 @@ const missingParts = computed((): NamePart[] => [
 ])
 const showAccounts = computed(
   () => shellPicker.selectedId === 'claude' && accountStore.items.length > 0
+)
+// Only a Shell tab may start in a sibling; an agent tab of a group always launches at the anchor.
+const startMembers = computed(() =>
+  shellPicker.selectedId === 'shell' ? groupMembersOf(props.project.id) : undefined
+)
+
+// A new terminal starts where the human is looking: the picked member, which the explorer and git pane follow.
+watch(
+  () => shellPicker.open,
+  (open) => {
+    if (!open || shellPicker.startPath) return
+    const members = groupMembersOf(props.project.id)
+    if (!members) return
+    const picked = members.find((member) => member.id === props.picked?.id)
+    shellPicker.startPath = (picked ?? members[0]).path
+  }
 )
 </script>
 
@@ -107,6 +126,25 @@ const showAccounts = computed(
           >
             <span class="agent-label">{{ account.name }}</span>
             <span class="agent-hint">{{ account.dir }}</span>
+          </button>
+        </div>
+      </template>
+      <template v-if="startMembers">
+        <p class="card-text">Where should it start?</p>
+        <div class="agent-list" role="listbox" aria-label="Start folder">
+          <button
+            v-for="member in startMembers"
+            :key="member.id"
+            type="button"
+            class="agent-option"
+            :class="{ selected: shellPicker.startPath === member.path }"
+            role="option"
+            :aria-selected="shellPicker.startPath === member.path"
+            @click="shellPicker.startPath = member.path"
+            @dblclick="confirmShellPicker()"
+          >
+            <span v-tip="member.name" class="agent-label">{{ member.name }}</span>
+            <span v-tip="member.path" class="agent-hint">{{ member.path }}</span>
           </button>
         </div>
       </template>
@@ -196,12 +234,22 @@ const showAccounts = computed(
 }
 
 .agent-label {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
   font-weight: var(--weight-medium);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
+/* A long path gives way to the name and ends in an ellipsis; its tooltip holds the whole path. */
 .agent-hint {
+  min-width: 0;
+  overflow: hidden;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--color-fg-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 </style>

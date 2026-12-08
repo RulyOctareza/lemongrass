@@ -302,7 +302,7 @@ onBeforeUnmount(() => {
       />
 
       <div v-if="layoutRef && loadedProjects[layoutRef.id]" class="main">
-        <WorkspaceView :project="layoutRef" />
+        <WorkspaceView :project="layoutRef" :picked="activeRef" />
       </div>
 
       <div v-else-if="!activeProject" class="main">

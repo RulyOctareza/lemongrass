@@ -95,6 +95,8 @@ const kinds: { [K in KindName]: TabKind<TabOf<K>> } = {
         id: tab.id,
         command: tab.command,
         cwd: tab.cwd,
+        project: ctx.project.path,
+        pin: tab.pin,
         account: tab.account,
         thinker: tab.thinker
       }
