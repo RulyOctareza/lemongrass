@@ -23,6 +23,7 @@ import type { UpdateState } from '../preload/types'
 import { isNewer, newestRelease, sha256For, versionFromTag } from './updateVersion'
 import { nextCheckDelay, parseCheckCache, type CheckCache, type Release } from './updateCheckCache'
 import type { UpdatePlatform } from './updatePlatform'
+import { removeUpdateDir, tryRemoveUpdateDir } from './updateRemove'
 import { rpmPlatform } from './updaterRpm'
 import { macPlatform } from './updaterMac'
 import { winPlatform } from './updaterWin'
@@ -212,7 +213,7 @@ function hashFile(path: string): Promise<string> {
 async function download(rel: Release): Promise<string> {
   if (existsSync(UPDATES_DIR)) {
     for (const entry of readdirSync(UPDATES_DIR)) {
-      if (entry !== rel.version) rmSync(join(UPDATES_DIR, entry), { recursive: true, force: true })
+      if (entry !== rel.version) removeUpdateDir(join(UPDATES_DIR, entry))
     }
   }
   const dir = join(UPDATES_DIR, rel.version)
@@ -275,7 +276,7 @@ async function install(): Promise<void> {
       set({ phase: 'installing', message: target.installingMessage })
     )
     if (!platform.keepAfterInstall) {
-      rmSync(join(UPDATES_DIR, rel.version), { recursive: true, force: true })
+      removeUpdateDir(join(UPDATES_DIR, rel.version))
     }
     set({ phase: 'installed', available: false, message })
   } catch (err) {
@@ -300,7 +301,9 @@ export function registerUpdateHandlers(getWindow: () => BrowserWindow | undefine
 
   // A macOS or Windows update stays staged in its version's folder until it is applied after quit, so
   // the folder named for the version now running holds the update that was just applied.
-  rmSync(join(UPDATES_DIR, state.current), { recursive: true, force: true })
+  const leftover = tryRemoveUpdateDir(join(UPDATES_DIR, state.current))
+  if (leftover)
+    console.error('updater: could not remove the applied update folder:', leftover.message)
 
   void unsupportedReason().then((reason) => {
     if (reason) {
