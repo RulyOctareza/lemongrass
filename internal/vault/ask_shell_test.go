@@ -3,7 +3,10 @@
 
 package vault
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func TestAskShell(t *testing.T) {
 	s, _, _ := newTestAskStore()
@@ -49,5 +52,24 @@ func TestAskHookDedupeByShell(t *testing.T) {
 	hook.Shell = AskShellBash
 	if bash, _ := s.Create(hook); bash.ID != first.ID {
 		t.Errorf("an explicit bash ask = %s, want the first ask %s", bash.ID, first.ID)
+	}
+}
+
+// The same command held in another directory, such as a sibling project, is its own ask.
+func TestAskHookDedupeByCwd(t *testing.T) {
+	s, _, _ := newTestAskStore()
+	hook := AskInput{Type: AskCommand, TabID: "t1", Cwd: askCwd, Command: "npm i x", Rule: "package-install"}
+	first, err := s.Create(hook)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hook.Cwd = filepath.Join(askCwd, "site")
+	other, err := s.Create(hook)
+	if err != nil || other.ID == first.ID {
+		t.Fatalf("the same command in another directory = %v, %v, want a new ask", other.ID, err)
+	}
+	hook.Cwd = askCwd + string(filepath.Separator)
+	if again, _ := s.Create(hook); again.ID != first.ID {
+		t.Errorf("the first directory written with a trailing separator = %s, want %s", again.ID, first.ID)
 	}
 }

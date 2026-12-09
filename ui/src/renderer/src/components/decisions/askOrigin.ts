@@ -9,9 +9,13 @@ import { isWindows } from '../../platform'
 import { shellTabById } from '../../workspace'
 
 // Who asked and where, in words a person reads without the ask id: the tab by its quoted title or its
-// workgroup role, and the project the asking tab belongs to.
+// workgroup role, and the project the asking tab works on.
 
 const projects = reactive<{ list: Project[] }>({ list: [] })
+
+// Asking tab id to the sibling it switched to. Kept apart from workingProjects.ts, which polls only the shown
+// group's tabs, while an ask may come from a tab of any project.
+const workingByTab = reactive<Record<string, string>>({})
 
 export function loadAskProjects(): void {
   window.api.projects
@@ -20,11 +24,26 @@ export function loadAskProjects(): void {
     .catch(() => undefined)
 }
 
+// Reads where each asking tab works now; a tab lgrassd does not list is back on its launch project.
+export function loadAskWorking(tabIds: string[]): void {
+  const ids = [...new Set(tabIds.filter(Boolean))]
+  if (ids.length === 0) return
+  window.api.projects
+    .working(ids)
+    .then((working) => {
+      for (const id of ids) {
+        if (working[id]) workingByTab[id] = working[id]
+        else delete workingByTab[id]
+      }
+    })
+    .catch(() => undefined)
+}
+
 export interface AskOrigin {
   project: string
   // The cwd below the project root, '/'-separated, empty at the root or when outside.
   folder: string
-  // True when the asking tab's cwd has left its project, so a command would run elsewhere.
+  // True when the ask's cwd is outside the project the tab works on, so a command would run elsewhere.
   outside: boolean
 }
 
@@ -39,13 +58,15 @@ function folderBelow(project: { path: string; realPath?: string }, cwd: string):
   return null
 }
 
-// The project of the tab that asked, since the ask's cwd follows the agent's cd anywhere. A closed tab
-// falls back to the project holding the cwd, and a cwd outside every project names its whole folder.
+// The project the asking tab works on, the one its strip shows, since the ask's cwd follows the agent's cd
+// anywhere. A closed tab falls back to the project holding the cwd, and a cwd outside every project names its
+// whole folder.
 export function askProject(ask: Ask): AskOrigin {
   const cwd = ask.cwd
   const found = shellTabById(ask.tab_id)
   if (found) {
-    const listed = projects.list.find((p) => p.id === found.project.id)
+    const working = projects.list.find((p) => p.id === workingByTab[ask.tab_id])
+    const listed = working ?? projects.list.find((p) => p.id === found.project.id)
     const name = listed?.name ?? lastSegment(found.project.path, isWindows)
     const folder = folderBelow(listed ?? found.project, cwd)
     return { project: name, folder: folder ?? '', outside: folder === null }
@@ -56,6 +77,14 @@ export function askProject(ask: Ask): AskOrigin {
     .sort((a, b) => b.p.path.length - a.p.path.length)[0]
   if (!owner) return { project: cwd, folder: '', outside: false }
   return { project: owner.p.name, folder: owner.folder ?? '', outside: false }
+}
+
+// The root path of the project the asking tab works on, or undefined when the tab is closed or unknown.
+export function askWorkingPath(ask: Ask): string | undefined {
+  const found = shellTabById(ask.tab_id)
+  if (!found) return undefined
+  const working = projects.list.find((p) => p.id === workingByTab[ask.tab_id])
+  return working?.path ?? found.project.path
 }
 
 // "lemongrass", or "the ui folder of lemongrass" below the project root.

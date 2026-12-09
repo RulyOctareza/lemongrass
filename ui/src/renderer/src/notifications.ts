@@ -15,7 +15,13 @@ import * as tree from './layoutTree'
 import { askState, openAsk } from './asks'
 import { lastSegment, pathWithin } from './pathForm'
 import { isWindows } from './platform'
-import { askParts, askWhere } from './components/decisions/askOrigin'
+import {
+  askParts,
+  askWhere,
+  askWorkingPath,
+  loadAskProjects,
+  loadAskWorking
+} from './components/decisions/askOrigin'
 import { shellTitles } from './shellRegistry'
 import { cleanTitle, tabParts, type NamePart } from './tabNames'
 import { closeReminderFor, idleTaskReminderFor, largeIdleReminderFor } from './closeReminder'
@@ -326,6 +332,7 @@ export function unreadCount(): number {
 }
 
 export function loadProjects(): void {
+  loadAskProjects()
   window.api.projects
     .list()
     .then((list) => (center.projects = list))
@@ -339,6 +346,7 @@ export async function loadWaitingAsks(): Promise<void> {
   }
   try {
     center.asks = await window.api.ask.list(vaultSession.passphrase)
+    loadAskWorking(center.asks.map((ask) => ask.tab_id))
   } catch {
     center.asks = []
   }
@@ -354,10 +362,9 @@ function addOnce(input: NoticeInput): void {
 }
 
 export function noteAskAnswered(ask: Ask, outcome: 'ran' | 'declined' | 'granted'): void {
-  const found = shellTabById(ask.tab_id)
   add({
     event: 'ask-answered',
-    projectPath: found?.project.path ?? projectOf(ask.cwd)?.path ?? ask.cwd,
+    projectPath: askWorkingPath(ask) ?? projectOf(ask.cwd)?.path ?? ask.cwd,
     tabId: ask.tab_id,
     tabTitle: liveTitle(ask.tab_id) || undefined,
     detail: ask.type,

@@ -24,7 +24,7 @@ import AskDbGrant from './AskDbGrant.vue'
 import AskResterGrant from './AskResterGrant.vue'
 import { noteAskAnswered } from '../../notifications'
 import { askStateLabel, askTypeLabel } from './askLabels'
-import { askParts, askProject, loadAskProjects } from './askOrigin'
+import { askParts, askProject, loadAskProjects, loadAskWorking } from './askOrigin'
 import { useRunReveal } from './runReveal'
 import MarkedText from '../MarkedText.vue'
 
@@ -50,6 +50,7 @@ async function load(quiet: boolean): Promise<void> {
     const next = await window.api.ask.get(vaultSession.passphrase, id)
     if (seq !== loadSeq) return
     ask.value = next
+    loadAskWorking([next.tab_id])
     loadError.value = ''
     if (next.state !== 'waiting') return
     if (next.type === 'db') connections.value = await window.api.vault.listConnections()

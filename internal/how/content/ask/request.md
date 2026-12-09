@@ -57,7 +57,7 @@ The exit code tells the outcomes apart: 0 answered, 2 declined or expired, 3 no 
 When the guard denies or holds a call your work depends on, its result is unknown until the human answers. Never drop the call and carry on, and never answer from another source in its place.
 
 - A refusal that names an ask it sent the user has already filed the ask for you. Do not file another and do not retry the call. Wait for the notification, then `lgrass ask show <id>`.
-- A refusal that tells you to run the guarded command again as its own call denied a call that held more than one command. No ask exists yet. Run the guarded command alone, and the ask is filed then; run the rest as separate calls.
+- A refusal that tells you to run the guarded command again as its own call denied a call that held more than one command. No ask exists yet. Run the guarded command alone, or after a leading `cd` into the folder it must run in, and the ask is filed then, to run in that folder; run the rest as separate calls.
 - A refusal that says the call is blocked by a rule is a deny rule. File a command ask yourself when your work depends on the command, and say why in the reason.
 
 Some commands lemongrass never executes, whoever approves them, such as removing `/` or the home directory, writing to a disk device, or a container that gains root on the host. Do not ask for those.

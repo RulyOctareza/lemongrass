@@ -43,19 +43,24 @@ func dangerRefusal(socketPath string, payload hookEvent, verdict guard.Verdict) 
 	return fileCommandAsk(socketPath, payload, verdict, command, shell)
 }
 
-// fileCommandAsk files command as an ask in its shell when it is one plain command, and returns the refusal the
-// model reads either way, with the filed ask's id.
+// fileCommandAsk files command as an ask in its shell when it is one plain command, after any leading directory
+// change, which becomes the ask's cwd (see askWorkdir). It returns the refusal the model reads either way, with the
+// filed ask's id.
 func fileCommandAsk(socketPath string, payload hookEvent, verdict guard.Verdict, command, shell string) (string, string) {
 	shape := simpleCommand
 	if shell == vault.AskShellPowerShell {
 		shape = simplePowerShellCommand
+	}
+	cwd := payload.Cwd
+	if rest, dir, ok := askWorkdir(command, shell, cwd); ok {
+		command, cwd = rest, dir
 	}
 	if _, simple := shape(command); !simple {
 		return askNotFiledMessage(verdict), ""
 	}
 	client := &gatekeeper.Client{SocketPath: socketPath, Timeout: askFileTimeout}
 	ask, err := client.CreateAsk(gatekeeper.AskRequest{
-		Type: vault.AskCommand, TabID: payload.TabID, Cwd: payload.Cwd, Path: os.Getenv("PATH"), AccountEnv: vault.AskAccountEnv(os.Getenv),
+		Type: vault.AskCommand, TabID: payload.TabID, Cwd: cwd, Path: os.Getenv("PATH"), AccountEnv: vault.AskAccountEnv(os.Getenv),
 		Command: command, Shell: shell, Rule: verdict.RuleID,
 	})
 	if err != nil {
@@ -102,7 +107,7 @@ func askFiledMessage(verdict guard.Verdict, askID string) string {
 
 func askNotFiledMessage(verdict guard.Verdict) string {
 	return "lgrass: " + ruleLabel(verdict) + " needs the user's OK." + detailText(verdict) +
-		" Run the guarded command again as its own call, with nothing chained, and lemongrass sends the user an ask for it; run the rest separately." + askUnknown
+		" Run the guarded command again as its own call, with nothing chained except a leading cd into the folder it runs in, and lemongrass sends the user an ask for it; run the rest separately." + askUnknown
 }
 
 func askFailedMessage(verdict guard.Verdict, err error) string {

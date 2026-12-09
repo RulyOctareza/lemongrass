@@ -379,7 +379,7 @@ func newAskID() (string, error) {
 	return string(b), nil
 }
 
-// Create files an ask. A hook-filed ask whose tab already has the same command open returns that ask, so a model repeating a refused call files it once.
+// Create files an ask. A hook-filed ask whose tab already has the same command open in the same directory returns that ask, so a model repeating a refused call files it once, while the same command for another project files its own.
 func (s *AskStore) Create(in AskInput) (Ask, error) {
 	if err := validateAsk(in); err != nil {
 		return Ask{}, err
@@ -403,7 +403,7 @@ func (s *AskStore) createLocked(in AskInput) (Ask, error) {
 			continue
 		}
 		open++
-		if in.Rule != "" && r.Type == AskCommand && r.Command == in.Command && r.Shell == askShell(in.Shell) {
+		if in.Rule != "" && r.Type == AskCommand && r.Command == in.Command && r.Cwd == filepath.Clean(in.Cwd) && r.Shell == askShell(in.Shell) {
 			return r.Ask, nil
 		}
 	}

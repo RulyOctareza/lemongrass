@@ -9,7 +9,7 @@ import type { Ask } from '../../../../preload/types'
 import { askState, openAsk } from '../../asks'
 import { describeError, vaultSession } from '../../vaultSession'
 import { askStateLabel, askSummary } from './askLabels'
-import { askParts, askWhere, loadAskProjects } from './askOrigin'
+import { askParts, askWhere, loadAskProjects, loadAskWorking } from './askOrigin'
 import MarkedText from '../MarkedText.vue'
 import { AppEmptyState } from '@sankasten'
 import { decisionsIcon } from '../../icons'
@@ -27,6 +27,7 @@ async function refresh(): Promise<void> {
   loading.value = asks.value.length === 0
   try {
     asks.value = await window.api.ask.list(vaultSession.passphrase)
+    loadAskWorking(asks.value.map((ask) => ask.tab_id))
     listError.value = ''
   } catch (err) {
     listError.value = describeError(err)
