@@ -85,11 +85,11 @@ func TestWorkResearchAndDebugBranch(t *testing.T) {
 	wantAll(t, render(t, root, "work", "research", "q"), "New research q.", "Then read `biblio/books/toc.md`", "`biblio/scratchpad/q/recon.md`")
 	writeFile(t, root, "biblio/scratchpad/q/recon.md", "x")
 	out := render(t, root, "work", "research", "q")
-	wantAll(t, out, "Continue research q.", "continue from what is still open", "lgrass how write book")
+	wantAll(t, out, "Continue research q.", "continue from what is still open", "lgrass how write book", "lgrass how write prd", "biblio/scratchpad/q/prd.md")
 	if strings.Contains(out, "Create `") {
 		t.Error("continue carries the start step")
 	}
-	wantAll(t, render(t, root, "work", "debug", "b"), "New debug b.", "symptom as observed", "wait for the go", "describe wrongly or not at all")
+	wantAll(t, render(t, root, "work", "debug", "b"), "New debug b.", "symptom as observed", "lgrass how write prd", "biblio/scratchpad/b/prd.md", "wait for the go", "describe wrongly or not at all")
 	writeFile(t, root, "biblio/scratchpad/b/debug.md", "x")
 	wantAll(t, render(t, root, "work", "debug", "b"), "Continue debug b.", "current theory")
 }

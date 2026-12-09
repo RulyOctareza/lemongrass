@@ -219,6 +219,7 @@ func TestCloseByKind(t *testing.T) {
 			t.Errorf("%s close lacks %q: %q", slug, want, out)
 		}
 	}
+	wantAll(t, render(t, root, "task", "close", "chase"), "lgrass how write prd", "biblio/scratchpad/chase/prd.md", "User approval")
 	out := render(t, root, "task", "close", "stuck")
 	if !strings.Contains(out, "names no root cause") || strings.Contains(out, "## Steps") {
 		t.Fatalf("debug without root cause: %q", out)

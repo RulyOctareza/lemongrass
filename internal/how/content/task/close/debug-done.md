@@ -1,1 +1,1 @@
-**Done.** `debug.md` names the root cause, the fix is in the diff, and the project's checks passed after the last code change. Run them only if they did not.
+**Done.** `debug.md` names the root cause and no code change was needed. If fixing the fault changed code, run `lgrass how write prd` and write `biblio/scratchpad/{slug}/prd.md` before closing so the task carries `User approval`.
