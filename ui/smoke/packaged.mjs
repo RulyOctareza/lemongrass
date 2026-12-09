@@ -55,6 +55,24 @@ function seedHome() {
   return home
 }
 
+// On macOS an applied update leaves its staged copy in the updates folder of the app's home, under
+// <version>/app, holding an app.asar that Electron's fs reads as a folder. The app removes that folder at
+// startup, before its window opens, so seeding one checks that the removal works and never keeps the window
+// from opening.
+function seedStagedUpdate(home, target) {
+  const bundle = path.resolve(target)
+  if (process.platform !== 'darwin' || !bundle.endsWith('.app')) return null
+  const plist = path.join(bundle, 'Contents', 'Info.plist')
+  const args = ['-extract', 'CFBundleShortVersionString', 'raw', plist]
+  const version = execFileSync('plutil', args, { encoding: 'utf8' }).trim()
+  const folder = path.join(home, '.lemongrass', 'updates', version)
+  const resources = path.join(folder, 'app', 'Lemongrass.app', 'Contents', 'Resources')
+  fs.mkdirSync(resources, { recursive: true })
+  const asar = path.join(bundle, 'Contents', 'Resources', 'app.asar')
+  fs.copyFileSync(asar, path.join(resources, 'app.asar'))
+  return folder
+}
+
 // The environment of the shell that started the smoke run must not leak in: LGRASS_* would make the app's tabs look
 // like tabs of the lemongrass this runs under, and XDG_* would point config and data back at the real home.
 function appEnv(home) {
@@ -185,6 +203,8 @@ async function main() {
   const mainLog = fs.createWriteStream(path.join(outDir, 'main.log'))
   const pageLog = fs.createWriteStream(path.join(outDir, 'renderer.log'))
   const home = seedHome()
+  const staged = seedStagedUpdate(home, target)
+  if (staged) log(`seeded a staged update in ${staged}`)
   const pageErrors = []
   let app = null
   let appPid = null
@@ -222,6 +242,11 @@ async function main() {
 
     log('waiting for the header')
     await page.locator('.header-bar').waitFor({ timeout: STEP_TIMEOUT })
+    if (staged) {
+      if (fs.existsSync(staged))
+        throw new Error(`the staged update ${staged} was not removed at startup`)
+      log('the staged update was removed at startup')
+    }
 
     // A fresh install opens the dependency setup layer (deps/SetupLayer.vue) over everything once its check has run.
     // It is screenshotted, since what it says on macOS is worth seeing, then passed with Continue like a user would.
